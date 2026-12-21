@@ -32,7 +32,7 @@ data:
           maxSelected: 1
         execute:
           type: url
-          url: '/externalRedirect/aclbackup-transfer.html%3Ffile%3D{{ file }}'
+          url: '/download?service=AclBackupDownload&method=getFile&params=%7B%22file%22%3A%22{{ file }}%22%7D'
       - template: delete
         confirmationDialogConfig:
           template: confirmation-danger
