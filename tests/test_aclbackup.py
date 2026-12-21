@@ -119,6 +119,17 @@ class RestoreValidationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "outside"):
                 aclbackup.validate_snapshot(source, root, io.BytesIO())
 
+    def test_gzip_without_extension(self):
+        import io
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / "upload"
+            payload = f"# file: {root}\nuser::rwx\ngroup::r-x\nother::---\n".encode()
+            source.write_bytes(gzip.compress(payload))
+            output = io.BytesIO()
+            self.assertEqual(aclbackup.validate_snapshot(source, root, output), 1)
+            self.assertEqual(output.getvalue(), payload)
+
     def test_reject_traversal_filename(self):
         with self.assertRaisesRegex(ValueError, "Invalid backup filename"):
             aclbackup.backup_entry(Path("/tmp"), "../etc/passwd")
