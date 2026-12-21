@@ -6,6 +6,9 @@ The writable import/restore path is intentionally not implemented.
 
 import argparse
 import gzip
+import pwd
+import grp
+import tempfile
 import shutil
 import json
 import os
@@ -214,6 +217,73 @@ def delete_backups(output_dir, names):
     return {"deleted": len(paths)}
 
 
+def validate_snapshot(source, root, target):
+    """Validate numeric getfacl records before passing them to setfacl."""
+    opener = gzip.open if source.name.endswith(".gz") else open
+    total = 0
+    count = 0
+    seen = set()
+    current = None
+    device = root.stat().st_dev
+    with opener(source, "rb") as stream:
+        for raw in stream:
+            total += len(raw)
+            if total > MAX_SNAPSHOT_BYTES or len(raw) > 65536:
+                fail("Snapshot exceeds validation limits")
+            line = raw.decode("utf-8", errors="strict").rstrip("\n")
+            if line.startswith("# file: "):
+                encoded = line[8:]
+                if re.search(r"\\(?![0-7]{3})", encoded):
+                    fail("Unsupported path escape")
+                decoded = re.sub(r"\\([0-7]{3})", lambda m: chr(int(m[1], 8)), encoded)
+                if any(ord(c) < 32 or ord(c) == 127 for c in decoded):
+                    fail("Unsupported control character in path")
+                path = Path(decoded)
+                if not path.is_absolute() or not path.is_relative_to(root) or ".." in path.parts:
+                    fail("Snapshot path outside selected share")
+                if path.resolve(strict=True) != path or path.stat().st_dev != device:
+                    fail("Unsafe snapshot path")
+                if not (path.is_dir() or path.is_file()) or path in seen:
+                    fail("Invalid or duplicate snapshot path")
+                seen.add(path)
+                current = path
+                count += 1
+            elif line:
+                if current is None:
+                    fail("Missing file header")
+                match = re.fullmatch(r"# (owner|group): ([0-9]+)", line)
+                if match:
+                    (pwd.getpwuid if match[1] == "owner" else grp.getgrgid)(int(match[2]))
+                elif re.fullmatch(r"# flags: [s-][s-][t-]", line):
+                    pass
+                else:
+                    acl = re.fullmatch(r"(?:default:)?(user|group|mask|other):([0-9]*):[r-][w-][x-](?:\s+#effective:[r-][w-][x-])?", line)
+                    if not acl:
+                        fail("Unsupported ACL record")
+                    if acl[2]:
+                        if acl[1] not in ("user", "group"):
+                            fail("Invalid ACL identifier")
+                        (pwd.getpwuid if acl[1] == "user" else grp.getgrgid)(int(acl[2]))
+            target.write(raw)
+    if not count:
+        fail("Empty snapshot")
+    return count
+
+
+def simulate_backup(uuid, output_dir, name):
+    root, _ = resolve_share(uuid)
+    assert_safe_tree(root)
+    source, _ = backup_entry(backup_directory(output_dir), name)
+    with tempfile.TemporaryFile() as validated:
+        count = validate_snapshot(source, root, validated)
+        validated.seek(0)
+        result = subprocess.run(["setfacl", "--test", "--restore=-"], stdin=validated,
+                                stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=600)
+        if result.returncode:
+            fail("setfacl simulation failed: " + result.stderr[:2048].decode(errors="replace"))
+    return {"file": name, "entries": count, "simulation": True}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="action", required=True)
@@ -226,11 +296,17 @@ def main():
         cmd.add_argument("--output-dir", required=True)
         if action == "delete":
             cmd.add_argument("names", nargs="+")
+    sim = sub.add_parser("simulate")
+    sim.add_argument("--uuid", required=True)
+    sim.add_argument("--output-dir", required=True)
+    sim.add_argument("name")
     args = parser.parse_args()
     try:
         if args.action == "list":
             result = [{"uuid": x.get("uuid"), "name": x.get("name")}
                       for x in shared_folders()]
+        elif args.action == "simulate":
+            result = simulate_backup(args.uuid, args.output_dir, args.name)
         elif args.action == "backups":
             result = list_backups(args.output_dir)
         elif args.action == "delete":
@@ -238,7 +314,7 @@ def main():
         else:
             result = snapshot(args.uuid, args.output_dir)
         print(json.dumps(result, ensure_ascii=False))
-    except (ValueError, OSError, subprocess.SubprocessError, json.JSONDecodeError) as exc:
+    except (ValueError, OSError, KeyError, subprocess.SubprocessError, json.JSONDecodeError) as exc:
         print(json.dumps({"error": str(exc)}), file=sys.stderr)
         return 1
     return 0
