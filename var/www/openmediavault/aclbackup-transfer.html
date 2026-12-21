@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ACL Backup — Transfer</title>
+<style>body{font:16px system-ui;max-width:760px;margin:40px auto;padding:16px;color:#222}label{display:block;margin:16px 0 6px}select,input,button{font:inherit;padding:8px;max-width:100%}button{margin:12px 8px 12px 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#eee;padding:16px}</style>
+<h1>ACL Backup — Transfer</h1><p>Import or download snapshots. No ACLs are changed.</p>
+<label for="share">Shared folder</label><select id="share"></select>
+<label for="upload">Import file (.acl, .acl.gz, .acls.gz)</label><input id="upload" type="file" accept=".acl,.acls,.gz">
+<button id="import" disabled>Import and simulate</button>
+<label for="backup">Existing backup</label><select id="backup"></select>
+<button id="download" disabled>Download</button><button id="simulate" disabled>Simulate</button>
+<pre id="status" role="status">Loading…</pre>
+<script>
+"use strict";
+const el=id=>document.getElementById(id);
+let busy=false;
+const limit=32*1024*1024;
+async function rpc(method,params){
+ const res=await fetch("rpc.php",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({service:"AclBackup",method,params})});
+ const data=await res.json();
+ if(!res.ok||data.error)throw Error(data.error?.message||"RPC failed: "+res.status);
+ return data.response;
+}
+function fill(id,rows,key,label){const node=el(id);node.replaceChildren(new Option("Select…",""));for(const row of rows)node.add(new Option(row[label],row[key]));}
+function state(){el("import").disabled=busy||!el("share").value||!el("upload").files.length;el("download").disabled=busy||!el("backup").value;el("simulate").disabled=busy||!el("share").value||!el("backup").value;}
+async function load(){const params={start:0,limit:-1,sortfield:"name",sortdir:"ASC"};const shares=await rpc("getShareList",params);const backups=await rpc("getBackups",{...params,sortfield:"date",sortdir:"DESC"});fill("share",shares.data||shares,"uuid","name");fill("backup",backups.data||backups,"file","file");const selected=new URLSearchParams(location.search).get("file");if(selected)el("backup").value=selected;}
+async function run(fn){busy=true;state();el("status").textContent="Working…";try{await fn();}catch(e){el("status").textContent=e.message;}finally{busy=false;state();}}
+for(const id of ["share","upload","backup"])el(id).addEventListener("change",state);
+el("import").onclick=()=>run(async()=>{const file=el("upload").files[0];if(!file||file.size>limit)throw Error("File exceeds 32 MiB transfer limit");const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(",")[1]);reader.onerror=()=>reject(Error("Cannot read file"));reader.readAsDataURL(file);});const result=await rpc("importBackup",{uuid:el("share").value,content:data,encoding:"base64"});await load();el("backup").value=result.file;el("status").textContent="Imported and simulated: "+result.file+" ("+result.entries+" entries)";});
+el("download").onclick=()=>run(async()=>{const result=await rpc("downloadBackup",{file:el("backup").value});const binary=atob(result.content);const bytes=Uint8Array.from(binary,c=>c.charCodeAt(0));const url=URL.createObjectURL(new Blob([bytes],{type:"application/octet-stream"}));const a=document.createElement("a");a.href=url;a.download=result.file;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);el("status").textContent="Download prepared: "+result.file;});
+el("simulate").onclick=()=>run(async()=>{const result=await rpc("simulateBackup",{uuid:el("share").value,file:el("backup").value});el("status").textContent="Simulation passed: "+result.entries+" entries. No ACLs changed.";});
+run(async()=>{await load();el("status").textContent="Ready";});
+</script></html>
