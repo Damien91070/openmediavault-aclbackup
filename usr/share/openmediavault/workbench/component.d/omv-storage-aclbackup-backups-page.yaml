@@ -25,6 +25,13 @@ data:
         sortable: true
     actions:
       - template: delete
+        confirmationDialogConfig:
+          template: confirmation-danger
+          buttons:
+            - text: _("Cancel")
+              dialogResult: false
+            - text: _("Delete")
+              dialogResult: true
         execute:
           type: request
           request:
