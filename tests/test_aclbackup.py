@@ -23,12 +23,12 @@ class TreeSafetyTests(unittest.TestCase):
             (root / "dir" / "file").write_text("hello")
             aclbackup.assert_safe_tree(root)
 
-    def test_reject_symlink_to_outside(self):
+    def test_skip_symlink_to_outside(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             (root / "outside").symlink_to("/etc")
-            with self.assertRaisesRegex(ValueError, "Symbolic link"):
-                aclbackup.assert_safe_tree(root)
+            (root / "broken").symlink_to("/nonexistent-aclbackup-target")
+            self.assertEqual(aclbackup.assert_safe_tree(root), 2)
 
     def test_reject_fifo(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -45,6 +45,16 @@ class TreeSafetyTests(unittest.TestCase):
             with patch.object(aclbackup.os.path, "ismount", side_effect=lambda p: Path(p).name == "mounted" or original(p)):
                 with self.assertRaisesRegex(ValueError, "Nested mount"):
                     aclbackup.assert_safe_tree(root)
+
+
+class FilenameTests(unittest.TestCase):
+    def test_readable_name(self):
+        self.assertRegex(aclbackup.snapshot_filename("Multimedia"), r"^ACL-Multimedia-.*Z-[0-9a-f]{8}\.acl$")
+
+    def test_unsafe_name(self):
+        name = aclbackup.snapshot_filename("../../etc/passwd")
+        self.assertNotIn("/", name)
+        self.assertTrue(name.startswith("ACL-etc_passwd-"))
 
 
 class ConfigTests(unittest.TestCase):
