@@ -64,10 +64,7 @@ class CompressionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             payload = b"# file: /example\nuser::rwx\n" * 1000
-            with patch.object(aclbackup, "resolve_share", return_value=(root, {"name": "test"})), patch.object(aclbackup, "assert_safe_tree", return_value=0), patch.object(aclbackup.os, "stat", wraps=os.stat) as st:
-                # The CI runner may not be root; use a synthetic directory stat.
-                original = os.stat
-                st.side_effect = lambda p, *a, **kw: original(p, *a, **kw)
+            with patch.object(aclbackup, "resolve_share", return_value=(root, {"name": "test"})), patch.object(aclbackup, "assert_safe_tree", return_value=0):
                 if os.getuid() != 0:
                     self.skipTest("Snapshot directory ownership requires root")
                 with patch.object(aclbackup.subprocess, "Popen") as popen:
@@ -108,6 +105,23 @@ class ConfigTests(unittest.TestCase):
                 runner.return_value.stdout = fake
                 with self.assertRaises((ValueError, FileNotFoundError)):
                     aclbackup.resolve_share(uuid, share)
+
+
+class RestoreValidationTests(unittest.TestCase):
+    def test_valid_and_outside(self):
+        import io
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / "test.acl"
+            source.write_text(f"# file: {root}\n# owner: {os.getuid()}\n# group: {os.getgid()}\nuser::rwx\ngroup::r-x\nother::---\n")
+            self.assertEqual(aclbackup.validate_snapshot(source, root, io.BytesIO()), 1)
+            source.write_text("# file: /etc/passwd\nuser::rwx\n")
+            with self.assertRaisesRegex(ValueError, "outside"):
+                aclbackup.validate_snapshot(source, root, io.BytesIO())
+
+    def test_reject_traversal_filename(self):
+        with self.assertRaisesRegex(ValueError, "Invalid backup filename"):
+            aclbackup.backup_entry(Path("/tmp"), "../etc/passwd")
 
 
 if __name__ == "__main__":
