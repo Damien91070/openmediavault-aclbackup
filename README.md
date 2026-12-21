@@ -2,7 +2,7 @@
 
 Experimental OpenMediaVault 8 / Debian 13 plugin for POSIX ACL backups.
 
-> **Status: 0.2.3 alpha1 — experimental. Actual ACL restoration is disabled.**
+> **Status: 0.2.4 alpha1 — experimental. Actual ACL restoration is disabled.**
 >
 > Export, browser download, deletion, dry-run simulation and native plain-text ACL import have been tested on an OMV 8 installation. A small compose share completed an export/download/import round trip with identical SHA-256 hashes of the uncompressed snapshots. This is not a comprehensive security audit or production readiness guarantee.
 
@@ -18,11 +18,57 @@ Experimental OpenMediaVault 8 / Debian 13 plugin for POSIX ACL backups.
 - Imported snapshots are stored in canonical `.acl.gz` format.
 - Skip symbolic links; reject detected nested mounts and special files. Export raw size limit: 1 GiB.
 
-## Changes in 0.2.3 alpha1 (pending integration testing)
+## User guide
+
+Open **Storage → ACL Backup** in the OMV web interface.
+
+### Export
+
+1. Select one shared folder.
+2. Click the save icon (**Create server-side ACL snapshot**).
+3. Wait for the export to complete. The backup history opens automatically.
+
+The **Backups** button also opens the history without creating a snapshot. The disabled footer displays the plugin version and release date.
+
+### Backups
+
+| Control | Purpose |
+| --- | --- |
+| Download (down-arrow icon) | Download the selected snapshot to your computer. Select one backup. |
+| Delete (trash icon) | Delete one or more selected snapshots after confirmation. This does not delete shared-folder files. |
+| Back | Return to the export page. |
+
+The table displays the backup filename, compressed size in bytes and date in UTC. Keep an independent copy of important snapshots.
+
+### Restore / simulation
+
+1. Select the original shared folder and an existing backup.
+2. Click **Simulate** to validate the snapshot and run `setfacl --test`.
+3. A success dialog confirms validation without modifying ACLs.
+
+| Button | Purpose |
+| --- | --- |
+| Simulate | Perform a read-only restoration simulation. |
+| Import ACL file | Open the native Workbench import form for uncompressed .acl or .acls files. Select the shared folder and file, then click Import. |
+| Import compressed file | Open the temporary transfer page for .acl.gz or .acls.gz files. Select the shared folder and file, then click Import and simulate. |
+| Restore (not enabled in this alpha) | Disabled; actual restoration is not implemented. |
+
+Successful imports are validated and saved as compressed snapshots in the backup history. Importing does not apply permissions. The temporary transfer page also offers Download and Simulate controls.
+
+### Language
+
+The native Workbench interface includes a French translation catalog in version 0.2.4 alpha1. It is intended to follow the OMV interface language automatically, with English source strings as the fallback for untranslated plugin-specific labels. No separate language setting is required. Runtime language switching still needs integration testing. The temporary compressed-import page and technical backend errors remain in English.
+
+## Changes in 0.2.3 alpha1
 
 - Open backup history after successful export instead of the malformed notification.
 - Automatically expire abandoned download staging files after one day.
 - Reserve free disk space during import and simulation.
+
+## Changes in 0.2.4 alpha1
+
+- Add native French Workbench translations; runtime verification pending.
+- No changes to the ACL engine or actual restoration policy.
 
 ## Pending upstream Workbench enhancement
 
@@ -60,7 +106,8 @@ Use a disposable OMV 8 test VM for new builds. GitHub Actions provides experimen
 ## Roadmap
 
 - Complete native compressed import when a supported Workbench mechanism is available.
-- Validate the new export-to-history navigation and automatic download staging cleanup on OMV 8.
+- Export-to-history navigation and isolated cleanup mechanism tested on OMV 8; confirm scheduled 24-hour retention.
+- Verify French translation loading and English fallback.
 - Harden snapshot validation and add comprehensive security tests.
 - Implement actual restoration last, with pre-restore snapshots, explicit confirmation and rollback planning.
 
