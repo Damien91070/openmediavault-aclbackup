@@ -139,6 +139,15 @@ class AclBackup extends \OMV\Rpc\ServiceAbstract
         if ($content === false || !is_dir($dir) || is_link($dir)) {
             throw new \OMV\Exception("Download staging unavailable");
         }
+        // Remove abandoned staged downloads after 24 hours.
+        foreach (new \FilesystemIterator($dir, \FilesystemIterator::SKIP_DOTS) as $entry) {
+            if (!$entry->isLink() && $entry->isFile() &&
+                $entry->getOwner() === 0 &&
+                preg_match('/^acl-[a-zA-Z0-9]+$/D', $entry->getFilename()) &&
+                $entry->getMTime() < time() - 86400) {
+                @unlink($entry->getPathname());
+            }
+        }
         $tmp = tempnam($dir, "acl-");
         if ($tmp === false || dirname($tmp) !== $dir) {
             if ($tmp !== false) unlink($tmp);
