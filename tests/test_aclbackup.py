@@ -2,6 +2,8 @@
 import importlib.machinery
 import importlib.util
 import json
+import gzip
+import subprocess
 import os
 from pathlib import Path
 import tempfile
@@ -49,12 +51,33 @@ class TreeSafetyTests(unittest.TestCase):
 
 class FilenameTests(unittest.TestCase):
     def test_readable_name(self):
-        self.assertRegex(aclbackup.snapshot_filename("Multimedia"), r"^ACL-Multimedia-.*Z-[0-9a-f]{8}\.acl$")
+        self.assertRegex(aclbackup.snapshot_filename("Multimedia"), r"^ACL-Multimedia-.*Z-[0-9a-f]{8}\.acl\.gz$")
 
     def test_unsafe_name(self):
         name = aclbackup.snapshot_filename("../../etc/passwd")
         self.assertNotIn("/", name)
         self.assertTrue(name.startswith("ACL-etc_passwd-"))
+
+
+class CompressionTests(unittest.TestCase):
+    def test_snapshot_roundtrip(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            payload = b"# file: /example\nuser::rwx\n" * 1000
+            with patch.object(aclbackup, "resolve_share", return_value=(root, {"name": "test"})), patch.object(aclbackup, "assert_safe_tree", return_value=0), patch.object(aclbackup.os, "stat", wraps=os.stat) as st:
+                # The CI runner may not be root; use a synthetic directory stat.
+                original = os.stat
+                st.side_effect = lambda p, *a, **kw: original(p, *a, **kw)
+                if os.getuid() != 0:
+                    self.skipTest("Snapshot directory ownership requires root")
+                with patch.object(aclbackup.subprocess, "Popen") as popen:
+                    import io
+                    popen.return_value.stdout = io.BytesIO(payload)
+                    popen.return_value.wait.return_value = 0
+                    popen.return_value.poll.return_value = 0
+                    result = aclbackup.snapshot("test", root)
+                self.assertEqual(gzip.decompress((root / result["file"]).read_bytes()), payload)
+                self.assertEqual(result["uncompressed_bytes"], len(payload))
 
 
 class ConfigTests(unittest.TestCase):
