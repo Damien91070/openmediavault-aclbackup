@@ -127,7 +127,9 @@ class AclBackup extends \OMV\Rpc\ServiceAbstract
         if (!isset($params["file"]) || !is_string($params["file"])) {
             throw new \OMV\Exception("Select a backup");
         }
-        return json_decode_safe($this->runCli(["download", "--output-dir", "/var/lib/openmediavault/aclbackup", "--", $params["file"]]), true);
+        $result = json_decode_safe($this->runCli(["download", "--output-dir", "/var/lib/openmediavault/aclbackup", "--", $params["file"]]), true);
+        return ["filename" => $result["file"], "content" => base64_decode($result["content"], true),
+            "headers" => ["Content-Type" => "application/octet-stream"]];
     }
 
     private function runCli(array $args)
