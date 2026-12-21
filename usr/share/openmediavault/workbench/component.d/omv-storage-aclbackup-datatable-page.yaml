@@ -45,5 +45,5 @@ data:
     buttons:
       - text: _("Backups")
         url: "/storage/aclbackup/backups"
-      - text: "ACL Backup — v0.2.1-alpha3 | 2026-12-21"
+      - text: "ACL Backup — v0.2.2-alpha1 | 2026-12-21"
         disabled: true
