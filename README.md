@@ -2,7 +2,7 @@
 
 Experimental OpenMediaVault 8 / Debian 13 plugin for POSIX ACL backups.
 
-> **Status: 0.2.2 alpha1 — experimental. Actual ACL restoration is disabled.**
+> **Status: 0.2.3 alpha1 — experimental. Actual ACL restoration is disabled.**
 >
 > Export, browser download, deletion, dry-run simulation and native plain-text ACL import have been tested on an OMV 8 installation. A small compose share completed an export/download/import round trip with identical SHA-256 hashes of the uncompressed snapshots. This is not a comprehensive security audit or production readiness guarantee.
 
@@ -17,6 +17,12 @@ Experimental OpenMediaVault 8 / Debian 13 plugin for POSIX ACL backups.
 - Validate imported snapshots and simulate restoration using setfacl --test, without applying ACLs.
 - Imported snapshots are stored in canonical `.acl.gz` format.
 - Skip symbolic links; reject detected nested mounts and special files. Export raw size limit: 1 GiB.
+
+## Changes in 0.2.3 alpha1 (pending integration testing)
+
+- Open backup history after successful export instead of the malformed notification.
+- Automatically expire abandoned download staging files after one day.
+- Reserve free disk space during import and simulation.
 
 ## Pending upstream Workbench enhancement
 
@@ -54,7 +60,7 @@ Use a disposable OMV 8 test VM for new builds. GitHub Actions provides experimen
 ## Roadmap
 
 - Complete native compressed import when a supported Workbench mechanism is available.
-- Polish export feedback and validate download staging cleanup.
+- Validate the new export-to-history navigation and automatic download staging cleanup on OMV 8.
 - Harden snapshot validation and add comprehensive security tests.
 - Implement actual restoration last, with pre-restore snapshots, explicit confirmation and rollback planning.
 
