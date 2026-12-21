@@ -20,7 +20,7 @@ Experimental OpenMediaVault 8 / Debian 13 plugin for POSIX ACL backups.
 
 ## Pending upstream Workbench enhancement
 
-Native binary import is currently blocked by the Workbench fileInput component, which reads files as UTF-8 text. An optional Base64 encoding mode has been proposed for discussion with OMV; the feature request is prepared but not yet published.
+Native binary import is currently blocked by the Workbench fileInput component, which reads files as UTF-8 text. An optional Base64 encoding mode has been proposed upstream in [OpenMediaVault issue #2376](https://github.com/openmediavault/openmediavault/issues/2376). We are awaiting feedback from the OMV maintainers.
 
 Until a supported binary input mechanism is available, compressed imports retain the separate transfer page. Plain-text import remains native. The goal is to remove the separate page without patching OMV core files.
 
