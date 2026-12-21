@@ -4,3 +4,4 @@ data:
   url: "/storage/aclbackup/restore"
   title: _("Restore")
   component: omv-storage-aclbackup-restore-page
+  notificationTitle: _("Simulation successful. No ACLs have been modified.")
