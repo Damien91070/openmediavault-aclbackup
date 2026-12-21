@@ -1,3 +1,10 @@
+openmediavault-aclbackup (0.2.4~alpha1) unstable; urgency=medium
+
+  * Add native French Workbench translations.
+  * Keep actual restoration disabled.
+
+ -- Damien <Damien91070@users.noreply.github.com>  Mon, 21 Dec 2026 16:00:00 +0100
+
 openmediavault-aclbackup (0.2.3~alpha1) unstable; urgency=medium
 
   * Expire abandoned download staging files and protect validation disk space.
