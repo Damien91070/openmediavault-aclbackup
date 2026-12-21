@@ -4,4 +4,3 @@ usr/share/openmediavault/workbench/component.d/* usr/share/openmediavault/workbe
 usr/share/openmediavault/workbench/navigation.d/* usr/share/openmediavault/workbench/navigation.d/
 usr/share/openmediavault/workbench/route.d/* usr/share/openmediavault/workbench/route.d/
 var/www/openmediavault/aclbackup-transfer.html var/www/openmediavault/
-var/www/openmediavault/rpc/aclbackupdownload.inc var/www/openmediavault/rpc/
