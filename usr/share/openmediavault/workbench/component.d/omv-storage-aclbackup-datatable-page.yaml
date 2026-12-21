@@ -1,0 +1,49 @@
+version: "1.0"
+type: component
+data:
+  name: omv-storage-aclbackup-datatable-page
+  type: datatablePage
+  config:
+    autoReload: false
+    stateId: f0ee054f-f04a-48f1-ad74-64cb0a0c1df0
+    sorters:
+      - dir: asc
+        prop: name
+    store:
+      proxy:
+        service: AclBackup
+        get:
+          method: getShareList
+    rowEnumFmt: "{{ name }}"
+    columns:
+      - name: _("Shared folder")
+        prop: name
+        flexGrow: 3
+        sortable: true
+      - name: _("UUID")
+        prop: uuid
+        flexGrow: 2
+        sortable: true
+    actions:
+      - type: iconButton
+        icon: "mdi:content-save"
+        tooltip: _("Create server-side ACL snapshot (alpha)")
+        enabledConstraints:
+          minSelected: 1
+          maxSelected: 1
+        execute:
+          type: request
+          request:
+            service: AclBackup
+            method: exportShare
+            params:
+              uuid: "{{ uuid }}"
+            progressMessage: _("Exporting ACL snapshot ...")
+            successUrl: "/storage/aclbackup/backups"
+
+    buttonAlign: center
+    buttons:
+      - text: _("Backups")
+        url: "/storage/aclbackup/backups"
+      - text: "ACL Backup — v0.2.4-alpha1 | 2026-12-21"
+        disabled: true

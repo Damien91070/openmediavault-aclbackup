@@ -1,0 +1,54 @@
+version: "1.0"
+type: component
+data:
+  name: omv-storage-aclbackup-backups-page
+  type: datatablePage
+  config:
+    rowId: file
+    selectionType: multi
+    rowEnumFmt: "{{ file }}"
+    store:
+      proxy:
+        service: AclBackup
+        get:
+          method: getBackups
+    columns:
+      - name: _("Backup")
+        prop: file
+        flexGrow: 4
+        sortable: true
+      - name: _("Size (bytes)")
+        prop: bytes
+        sortable: true
+      - name: _("Date (UTC)")
+        prop: date
+        sortable: true
+    actions:
+      - type: iconButton
+        icon: mdi:download
+        tooltip: _("Download")
+        enabledConstraints:
+          minSelected: 1
+          maxSelected: 1
+        execute:
+          type: url
+          url: '/download?service=AclBackup&method=prepareDownload&params=%7B%22file%22%3A%22{{ file }}%22%7D'
+      - template: delete
+        confirmationDialogConfig:
+          template: confirmation-danger
+          buttons:
+            - text: _("Cancel")
+              dialogResult: false
+            - text: _("Delete")
+              dialogResult: true
+        execute:
+          type: request
+          request:
+            service: AclBackup
+            method: deleteBackup
+            params:
+              file: "{{ file }}"
+            progressMessage: _("Deleting selected backups ...")
+    buttons:
+      - text: _("Back")
+        url: "/storage/aclbackup/export"

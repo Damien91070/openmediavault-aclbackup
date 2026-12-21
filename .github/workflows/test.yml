@@ -1,0 +1,37 @@
+name: Validate
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  python-and-php:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unit tests
+        run: python3 -m unittest discover -s tests -v
+      - name: PHP syntax
+        run: php -l usr/share/openmediavault/engined/rpc/aclbackup.inc
+      - name: Python syntax
+        run: python3 -m py_compile usr/sbin/omv-aclbackup
+  debian-package:
+    runs-on: ubuntu-latest
+    container: debian:trixie
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build dependencies
+        run: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends build-essential debhelper fakeroot python3
+      - name: Build .deb
+        run: dpkg-buildpackage -us -uc -b
+      - name: Stage Debian package
+        run: |
+          mkdir -p dist
+          cp ../openmediavault-aclbackup_*.deb dist/
+          dpkg-deb --info dist/*.deb
+      - name: Upload Debian package
+        uses: actions/upload-artifact@v4
+        with:
+          name: openmediavault-aclbackup-deb
+          path: dist/openmediavault-aclbackup_*.deb
+          if-no-files-found: error
+          retention-days: 30

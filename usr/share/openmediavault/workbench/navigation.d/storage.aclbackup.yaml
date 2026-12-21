@@ -1,0 +1,8 @@
+version: "1.0"
+type: navigation-item
+data:
+  path: "storage.aclbackup"
+  position: 95
+  text: _("ACL Backup")
+  icon: "mdi:shield-lock-outline"
+  url: "/storage/aclbackup"

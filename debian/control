@@ -1,0 +1,16 @@
+Source: openmediavault-aclbackup
+Section: admin
+XB-Plugin-Section: storage
+Priority: optional
+Maintainer: Damien91070 <141519250+Damien91070@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.7.2
+Rules-Requires-Root: no
+Homepage: https://github.com/Damien91070/openmediavault-aclbackup
+
+Package: openmediavault-aclbackup
+Architecture: all
+Depends: openmediavault (>= 8.0), acl, python3 (>= 3.11), ${misc:Depends}
+Description: read-only POSIX ACL snapshot plugin for OpenMediaVault 8
+ Provides a Web UI to create server-side POSIX ACL snapshots of configured
+ shared folders. Restore is deliberately disabled in this alpha release.

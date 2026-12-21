@@ -1,0 +1,382 @@
+#!/usr/bin/env python3
+"""Read-only POSIX ACL snapshot utility for OpenMediaVault.
+
+Import writes backup archives only; actual ACL restoration is disabled.
+"""
+
+import argparse
+import gzip
+import base64
+import pwd
+import grp
+import tempfile
+import shutil
+import json
+import os
+import re
+import stat
+import subprocess
+import sys
+import uuid as uuidlib
+from datetime import datetime, timezone
+from pathlib import Path
+
+MAX_SNAPSHOT_BYTES = 1024 * 1024 * 1024
+MIN_FREE_BYTES = 512 * 1024 * 1024
+UUID_PATTERN = re.compile(r"^[0-9a-fA-F-]{36}$")
+
+
+def fail(message):
+    raise ValueError(message)
+
+
+def shared_folders():
+    """Return OMV shared folders sourced from OMV configuration, not client paths."""
+    result = subprocess.run(
+        ["omv-confdbadm", "read", "conf.system.sharedfolder"],
+        capture_output=True, text=True, check=True, timeout=30,
+    )
+    folders = json.loads(result.stdout)
+    if not isinstance(folders, list):
+        fail("Unexpected shared-folder configuration format")
+    return folders
+
+
+def resolve_share(uuid, folders=None):
+    if not UUID_PATTERN.fullmatch(uuid):
+        fail("Invalid shared-folder identifier")
+    if folders is None:
+        folders = shared_folders()
+    matches = [item for item in folders if item.get("uuid") == uuid]
+    if len(matches) != 1:
+        fail("Shared folder not found")
+    item = matches[0]
+    # OMV stores a path relative to the filesystem mount point, never an
+    # arbitrary client-supplied absolute path.
+    relative = item.get("reldirpath", "")
+    mountpoint = item.get("mntentref")
+    if not isinstance(relative, str) or not isinstance(mountpoint, str):
+        fail("Invalid share metadata")
+    if not relative or relative.startswith("/") or "\x00" in relative:
+        fail("Invalid shared-folder relative path")
+    parts = relative.rstrip("/").split("/")
+    if any(part in ("", ".", "..") for part in parts):
+        fail("Unsafe shared-folder relative path")
+    if not UUID_PATTERN.fullmatch(mountpoint):
+        fail("Invalid filesystem reference")
+    result = subprocess.run(
+        ["omv-confdbadm", "read", "conf.system.filesystem.mountpoint"],
+        capture_output=True, text=True, check=True, timeout=30,
+    )
+    mounts = json.loads(result.stdout)
+    if not isinstance(mounts, list):
+        fail("Unexpected filesystem configuration format")
+    mount = [entry for entry in mounts if entry.get("uuid") == mountpoint]
+    if len(mount) != 1:
+        fail("Referenced filesystem not found")
+    base = mount[0].get("dir")
+    if not isinstance(base, str) or not base.startswith("/srv/"):
+        fail("Refusing filesystem outside /srv")
+    root = Path(base).resolve(strict=True)
+    candidate = root.joinpath(*parts)
+    resolved = candidate.resolve(strict=True)
+    if not resolved.is_relative_to(root) or resolved == root:
+        fail("Shared folder escapes its filesystem")
+    if resolved != candidate:
+        fail("Shared-folder path contains symlinks")
+    if not resolved.is_dir():
+        fail("Shared-folder target is not a directory")
+    if os.stat(resolved).st_dev != os.stat(root).st_dev:
+        fail("Share is not on its configured filesystem")
+    return resolved, item
+
+
+def assert_safe_tree(root):
+    """Count skipped symlinks; reject nested mounts and special files."""
+    skipped = 0
+    device = os.lstat(root).st_dev
+    for current, dirs, files in os.walk(root, topdown=True, followlinks=False, onerror=lambda exc: fail(str(exc))):
+        for name in dirs + files:
+            entry = Path(current, name)
+            info = os.lstat(entry)
+            if stat.S_ISLNK(info.st_mode):
+                skipped += 1
+                continue
+            if info.st_dev != device or os.path.ismount(entry):
+                fail("Nested mount in selected tree: " + str(entry))
+            if not (stat.S_ISDIR(info.st_mode) or stat.S_ISREG(info.st_mode)):
+                fail("Unsupported special file in selected tree: " + str(entry))
+
+    return skipped
+
+
+def snapshot_filename(name):
+    # Keep a readable share name, but never allow path separators or traversal.
+    safe_name = re.sub(r"[^\w.-]+", "_", str(name), flags=re.UNICODE)
+    safe_name = safe_name.strip("._-")[:48] or "share"
+    stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d_%H-%M-%SZ")
+    return f"ACL-{safe_name}-{stamp}-{uuidlib.uuid4().hex[:8]}.acl.gz"
+
+
+def snapshot(uuid, output_dir):
+    root, item = resolve_share(uuid)
+    skipped = assert_safe_tree(root)
+    dest = Path(output_dir)
+    if not dest.is_dir() or dest.is_symlink():
+        fail("Snapshot directory is unavailable")
+    if os.stat(dest).st_uid != 0:
+        fail("Snapshot directory must be owned by root")
+    if os.stat(dest).st_mode & 0o022:
+        fail("Snapshot directory must not be writable by group/others")
+    if shutil.disk_usage(dest).free < MIN_FREE_BYTES:
+        fail("Insufficient free space for ACL snapshot")
+    filename = snapshot_filename(item.get("name", ""))
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
+    partial = dest / (filename + ".partial")
+    fd = os.open(partial, flags, 0o600)
+    try:
+        with os.fdopen(fd, "wb") as raw, gzip.GzipFile(fileobj=raw, mode="wb", compresslevel=6) as handle:
+            total = 0
+            # Bound output as it is produced rather than only checking file size
+            # after a large export. Preflight directory scan is not an immutable
+            # filesystem snapshot: concurrent changes remain a known limitation.
+            proc = subprocess.Popen(
+                ["getfacl", "--absolute-names", "--numeric", "--recursive", "--physical", "--", str(root)],
+                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            )
+            try:
+                while True:
+                    chunk = proc.stdout.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    total += len(chunk)
+                    if total > MAX_SNAPSHOT_BYTES:
+                        fail("ACL snapshot exceeds safety limit")
+                    if shutil.disk_usage(dest).free < MIN_FREE_BYTES + len(chunk):
+                        fail("Insufficient free space for ACL snapshot")
+                    handle.write(chunk)
+                if proc.wait(timeout=60) != 0:
+                    fail("getfacl failed")
+                handle.close()
+                raw.flush()
+                os.fsync(raw.fileno())
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+                proc.wait()
+        os.link(partial, dest / filename)
+        partial.unlink()
+    except BaseException:
+        partial.unlink(missing_ok=True)
+        raise
+    return {"file": filename, "share": item.get("name", ""), "bytes": (dest / filename).stat().st_size, "skipped_symlinks": skipped, "uncompressed_bytes": total}
+
+
+BACKUP_PATTERN = re.compile(r"(?:ACL-[\w.-]{1,48}-\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}Z-[0-9a-f]{8}\.acl(?:\.gz)?|acl-[0-9a-fA-F-]{36}-\d{8}T\d{6}Z-[0-9a-f]{8}\.acl)\Z")
+
+
+def backup_directory(output_dir):
+    dest = Path(output_dir)
+    info = dest.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
+        fail("Unsafe backup directory")
+    return dest
+
+
+def backup_entry(dest, name):
+    if not isinstance(name, str) or not BACKUP_PATTERN.fullmatch(name):
+        fail("Invalid backup filename")
+    path = dest / name
+    info = path.lstat()
+    if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_nlink != 1 or info.st_mode & 0o077:
+        fail("Unsafe backup file")
+    return path, info
+
+
+def list_backups(output_dir):
+    dest = backup_directory(output_dir)
+    rows = []
+    for path in dest.iterdir():
+        if not BACKUP_PATTERN.fullmatch(path.name):
+            continue
+        try:
+            _, info = backup_entry(dest, path.name)
+        except (ValueError, FileNotFoundError):
+            continue
+        rows.append({"file": path.name, "bytes": info.st_size,
+                     "date": datetime.fromtimestamp(info.st_mtime, timezone.utc).isoformat()})
+    return sorted(rows, key=lambda row: row["date"], reverse=True)
+
+
+def delete_backups(output_dir, names):
+    dest = backup_directory(output_dir)
+    if not names or len(names) > 1000 or len(set(names)) != len(names):
+        fail("Invalid backup selection")
+    paths = [backup_entry(dest, name)[0] for name in names]
+    for path in paths:
+        path.unlink()
+    return {"deleted": len(paths)}
+
+
+def validate_snapshot(source, root, target, target_dir=None):
+    """Validate numeric getfacl records before passing them to setfacl."""
+    with source.open("rb") as probe:
+        opener = gzip.open if probe.read(2) == b"\x1f\x8b" else open
+    target_dir = target_dir or tempfile.gettempdir()
+    total = 0
+    next_space_check = 0
+    count = 0
+    seen = set()
+    current = None
+    device = root.stat().st_dev
+    with opener(source, "rb") as stream:
+        while (raw := stream.readline(65537)):
+            total += len(raw)
+            if total > MAX_SNAPSHOT_BYTES or len(raw) > 65536:
+                fail("Snapshot exceeds validation limits")
+            line = raw.decode("utf-8", errors="strict").rstrip("\n")
+            if line.startswith("# file: "):
+                encoded = line[8:]
+                if re.search(r"\\(?![0-7]{3})", encoded):
+                    fail("Unsupported path escape")
+                decoded = re.sub(r"\\([0-7]{3})", lambda m: chr(int(m[1], 8)), encoded)
+                if any(ord(c) < 32 or ord(c) == 127 for c in decoded):
+                    fail("Unsupported control character in path")
+                path = Path(decoded)
+                if not path.is_absolute() or not path.is_relative_to(root) or ".." in path.parts:
+                    fail("Snapshot path outside selected share")
+                if path.resolve(strict=True) != path or path.stat().st_dev != device:
+                    fail("Unsafe snapshot path")
+                if not (path.is_dir() or path.is_file()) or path in seen:
+                    fail("Invalid or duplicate snapshot path")
+                seen.add(path)
+                current = path
+                count += 1
+            elif line:
+                if current is None:
+                    fail("Missing file header")
+                match = re.fullmatch(r"# (owner|group): ([0-9]+)", line)
+                if match:
+                    (pwd.getpwuid if match[1] == "owner" else grp.getgrgid)(int(match[2]))
+                elif re.fullmatch(r"# flags: [s-][s-][t-]", line):
+                    pass
+                else:
+                    acl = re.fullmatch(r"(?:default:)?(user|group|mask|other):([0-9]*):[r-][w-][x-](?:\s+#effective:[r-][w-][x-])?", line)
+                    if not acl:
+                        fail("Unsupported ACL record")
+                    if acl[2]:
+                        if acl[1] not in ("user", "group"):
+                            fail("Invalid ACL identifier")
+                        (pwd.getpwuid if acl[1] == "user" else grp.getgrgid)(int(acl[2]))
+            if total >= next_space_check:
+                if shutil.disk_usage(target_dir).free < MIN_FREE_BYTES + 1024 * 1024:
+                    fail("Insufficient free space for snapshot validation")
+                next_space_check = total + 1024 * 1024
+            target.write(raw)
+    if not count:
+        fail("Empty snapshot")
+    return count
+
+
+def simulate_backup(uuid, output_dir, name):
+    root, _ = resolve_share(uuid)
+    assert_safe_tree(root)
+    source, _ = backup_entry(backup_directory(output_dir), name)
+    with tempfile.TemporaryFile(dir=output_dir) as validated:
+        count = validate_snapshot(source, root, validated, output_dir)
+        validated.seek(0)
+        result = subprocess.run(["setfacl", "--test", "--restore=-"], stdin=validated,
+                                stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=600)
+        if result.returncode:
+            fail("setfacl simulation failed: " + result.stderr[:2048].decode(errors="replace"))
+    return {"file": name, "entries": count, "simulation": True}
+
+
+def import_backup(uuid, output_dir, input_path):
+    root, item = resolve_share(uuid)
+    dest = backup_directory(output_dir)
+    assert_safe_tree(root)
+    source = Path(input_path)
+    if not source.is_file() or source.is_symlink():
+        fail("Invalid import source")
+    filename = snapshot_filename(item.get("name", ""))
+    partial = dest / (filename + ".partial")
+    fd = os.open(partial, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    try:
+        with tempfile.TemporaryFile() as validated:
+            count = validate_snapshot(source, root, validated)
+            validated.seek(0)
+            result = subprocess.run(["setfacl", "--test", "--restore=-"], stdin=validated,
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=600)
+            if result.returncode:
+                fail("Imported ACL simulation failed")
+            validated.seek(0)
+            with os.fdopen(fd, "wb") as raw:
+                fd = -1
+                with gzip.GzipFile(fileobj=raw, mode="wb") as compressed:
+                    while (chunk := validated.read(1024 * 1024)):
+                        if shutil.disk_usage(dest).free < MIN_FREE_BYTES + len(chunk):
+                            fail("Insufficient free space for imported snapshot")
+                        compressed.write(chunk)
+                raw.flush()
+                os.fsync(raw.fileno())
+        os.link(partial, dest / filename)
+        partial.unlink()
+    finally:
+        if fd >= 0:
+            os.close(fd)
+        partial.unlink(missing_ok=True)
+    return {"file": filename, "entries": count, "simulation": True}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="action", required=True)
+    sub.add_parser("list", help="List configured shared-folder identifiers")
+    exp = sub.add_parser("export", help="Export ACLs for one share (read-only)")
+    exp.add_argument("--uuid", required=True)
+    exp.add_argument("--output-dir", required=True)
+    for action in ("backups", "delete", "download"):
+        cmd = sub.add_parser(action)
+        cmd.add_argument("--output-dir", required=True)
+        if action == "delete":
+            cmd.add_argument("names", nargs="+")
+        elif action == "download":
+            cmd.add_argument("name")
+    sim = sub.add_parser("simulate")
+    sim.add_argument("--uuid", required=True)
+    sim.add_argument("--output-dir", required=True)
+    sim.add_argument("name")
+    imp = sub.add_parser("import")
+    imp.add_argument("--uuid", required=True)
+    imp.add_argument("--output-dir", required=True)
+    imp.add_argument("input_path")
+    args = parser.parse_args()
+    try:
+        if args.action == "list":
+            result = [{"uuid": x.get("uuid"), "name": x.get("name")}
+                      for x in shared_folders()]
+        elif args.action == "import":
+            result = import_backup(args.uuid, args.output_dir, args.input_path)
+        elif args.action == "simulate":
+            result = simulate_backup(args.uuid, args.output_dir, args.name)
+        elif args.action == "download":
+            source, info = backup_entry(backup_directory(args.output_dir), args.name)
+            if info.st_size > 32 * 1024 * 1024:
+                fail("Download exceeds 32 MiB transfer limit")
+            result = {"file": args.name, "content": base64.b64encode(source.read_bytes()).decode("ascii")}
+        elif args.action == "backups":
+            result = list_backups(args.output_dir)
+        elif args.action == "delete":
+            result = delete_backups(args.output_dir, args.names)
+        else:
+            result = snapshot(args.uuid, args.output_dir)
+        print(json.dumps(result, ensure_ascii=False))
+    except (ValueError, OSError, KeyError, subprocess.SubprocessError, json.JSONDecodeError) as exc:
+        print(json.dumps({"error": str(exc)}), file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

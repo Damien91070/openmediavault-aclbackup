@@ -1,0 +1,57 @@
+openmediavault-aclbackup (0.2.4~alpha1) unstable; urgency=medium
+
+  * Add native French Workbench translations.
+  * Keep actual restoration disabled.
+
+ -- Damien <Damien91070@users.noreply.github.com>  Mon, 21 Dec 2026 16:00:00 +0100
+
+openmediavault-aclbackup (0.2.3~alpha1) unstable; urgency=medium
+
+  * Expire abandoned download staging files and protect validation disk space.
+  * Open backup history after successful export.
+  * Keep actual restoration disabled.
+
+ -- Damien <Damien91070@users.noreply.github.com>  Mon, 21 Dec 2026 15:30:00 +0100
+
+openmediavault-aclbackup (0.2.2~alpha1) unstable; urgency=medium
+
+  * Fix simulation form submission and add binary-safe browser transfers.
+  * Keep real ACL restoration disabled.
+
+ -- Damien <Damien91070@users.noreply.github.com>  Mon, 21 Dec 2026 12:00:00 +0100
+
+openmediavault-aclbackup (0.2.0~alpha1) unstable; urgency=medium
+
+  * Add backup inventory, deletion, import and read-only restore simulation.
+  * Actual ACL restoration remains disabled pending safety validation.
+
+ -- Damien <Damien91070@users.noreply.github.com>  Mon, 21 Dec 2026 12:00:00 +0100
+
+openmediavault-aclbackup (0.1.3~alpha1) unstable; urgency=medium
+
+  * Stream compressed ACL exports with a 1 GiB uncompressed safety limit.
+  * Check available disk space during export.
+
+ -- Damien91070 <141519250+Damien91070@users.noreply.github.com>  Mon, 21 Dec 2026 11:39:00 +0100
+
+openmediavault-aclbackup (0.1.2~alpha1) unstable; urgency=medium
+
+  * Include shared folder name in snapshot filenames.
+  * Skip symbolic links using physical getfacl traversal.
+  * Show snapshot filename, size and skipped link count in notification.
+
+ -- Damien91070 <141519250+Damien91070@users.noreply.github.com>  Mon, 21 Dec 2026 10:40:00 +0100
+
+openmediavault-aclbackup (0.1.1~alpha1) unstable; urgency=medium
+
+  * Display plugin version and release date below the shared folder table.
+
+ -- Damien91070 <141519250+Damien91070@users.noreply.github.com>  Mon, 21 Dec 2026 10:30:00 +0100
+
+openmediavault-aclbackup (0.1.0~alpha1) unstable; urgency=medium
+
+  * Initial read-only ACL snapshot prototype for OMV 8.
+  * Refuse unsafe paths, symlinks, nested mount points and special files.
+  * Add Workbench shared folder selector and a snapshot action.
+
+ -- Damien91070 <noreply@github.com>  Mon, 21 Dec 2026 10:00:00 +0100

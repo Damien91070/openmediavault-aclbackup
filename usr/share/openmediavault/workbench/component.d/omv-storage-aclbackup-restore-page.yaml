@@ -1,0 +1,54 @@
+version: "1.0"
+type: component
+data:
+  name: omv-storage-aclbackup-restore-page
+  type: formPage
+  config:
+    request:
+      service: AclBackup
+      post:
+        method: simulateBackup
+        progressMessage: _("Validating ACL snapshot ...")
+    fields:
+      - type: sharedFolderSelect
+        name: uuid
+        label: _("Shared folder")
+        validators:
+          required: true
+      - type: select
+        name: file
+        label: _("Existing backup")
+        valueField: file
+        textField: file
+        validators:
+          required: true
+        store:
+          proxy:
+            service: AclBackup
+            get:
+              method: getBackups
+              params:
+                start: 0
+                limit: -1
+                sortfield: date
+                sortdir: DESC
+    buttons:
+      - template: submit
+        text: _("Simulate")
+        confirmationDialogConfig:
+          template: information
+          title: _("Simulation successful")
+          message: _("The ACL snapshot passed validation. No ACLs have been modified.")
+          buttons:
+            - text: _("OK")
+              dialogResult: true
+      - text: _("Import ACL file")
+        execute:
+          type: url
+          url: "/storage/aclbackup/import"
+      - text: _("Import compressed file")
+        execute:
+          type: url
+          url: "/externalRedirect/aclbackup-transfer.html"
+      - text: _("Restore (not enabled in this alpha)")
+        disabled: true

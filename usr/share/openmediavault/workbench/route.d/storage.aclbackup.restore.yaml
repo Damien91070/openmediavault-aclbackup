@@ -1,0 +1,6 @@
+version: "1.0"
+type: route
+data:
+  url: "/storage/aclbackup/restore"
+  title: _("Restore")
+  component: omv-storage-aclbackup-restore-page

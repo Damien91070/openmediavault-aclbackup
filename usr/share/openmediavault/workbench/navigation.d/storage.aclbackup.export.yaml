@@ -1,0 +1,8 @@
+version: "1.0"
+type: navigation-item
+data:
+  path: "storage.aclbackup.export"
+  position: 10
+  text: _("Export")
+  icon: "mdi:content-save"
+  url: "/storage/aclbackup/export"

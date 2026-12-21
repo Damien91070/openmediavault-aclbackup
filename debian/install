@@ -1,0 +1,7 @@
+usr/sbin/omv-aclbackup usr/sbin/
+usr/share/openmediavault/engined/rpc/aclbackup.inc usr/share/openmediavault/engined/rpc/
+usr/share/openmediavault/workbench/component.d/* usr/share/openmediavault/workbench/component.d/
+usr/share/openmediavault/workbench/navigation.d/* usr/share/openmediavault/workbench/navigation.d/
+usr/share/openmediavault/workbench/route.d/* usr/share/openmediavault/workbench/route.d/
+var/www/openmediavault/aclbackup-transfer.html var/www/openmediavault/
+usr/share/openmediavault/locale/fr_FR/*.po usr/share/openmediavault/locale/fr_FR/
