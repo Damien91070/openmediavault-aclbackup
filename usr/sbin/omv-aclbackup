@@ -5,6 +5,8 @@ The writable import/restore path is intentionally not implemented.
 """
 
 import argparse
+import gzip
+import shutil
 import json
 import os
 import re
@@ -15,7 +17,8 @@ import uuid as uuidlib
 from datetime import datetime, timezone
 from pathlib import Path
 
-MAX_SNAPSHOT_BYTES = 64 * 1024 * 1024
+MAX_SNAPSHOT_BYTES = 1024 * 1024 * 1024
+MIN_FREE_BYTES = 512 * 1024 * 1024
 UUID_PATTERN = re.compile(r"^[0-9a-fA-F-]{36}$")
 
 
@@ -108,7 +111,7 @@ def snapshot_filename(name):
     safe_name = re.sub(r"[^\w.-]+", "_", str(name), flags=re.UNICODE)
     safe_name = safe_name.strip("._-")[:48] or "share"
     stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d_%H-%M-%SZ")
-    return f"ACL-{safe_name}-{stamp}-{uuidlib.uuid4().hex[:8]}.acl"
+    return f"ACL-{safe_name}-{stamp}-{uuidlib.uuid4().hex[:8]}.acl.gz"
 
 
 def snapshot(uuid, output_dir):
@@ -121,11 +124,14 @@ def snapshot(uuid, output_dir):
         fail("Snapshot directory must be owned by root")
     if os.stat(dest).st_mode & 0o022:
         fail("Snapshot directory must not be writable by group/others")
+    if shutil.disk_usage(dest).free < MIN_FREE_BYTES:
+        fail("Insufficient free space for ACL snapshot")
     filename = snapshot_filename(item.get("name", ""))
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
     fd = os.open(dest / filename, flags, 0o600)
     try:
-        with os.fdopen(fd, "wb") as handle:
+        with os.fdopen(fd, "wb") as raw, gzip.GzipFile(fileobj=raw, mode="wb", compresslevel=6) as handle:
+            total = 0
             # Bound output as it is produced rather than only checking file size
             # after a large export. Preflight directory scan is not an immutable
             # filesystem snapshot: concurrent changes remain a known limitation.
@@ -138,12 +144,17 @@ def snapshot(uuid, output_dir):
                     chunk = proc.stdout.read(1024 * 1024)
                     if not chunk:
                         break
-                    if handle.tell() + len(chunk) > MAX_SNAPSHOT_BYTES:
+                    total += len(chunk)
+                    if total > MAX_SNAPSHOT_BYTES:
                         fail("ACL snapshot exceeds safety limit")
+                    if shutil.disk_usage(dest).free < MIN_FREE_BYTES + len(chunk):
+                        fail("Insufficient free space for ACL snapshot")
                     handle.write(chunk)
                 if proc.wait(timeout=60) != 0:
                     fail("getfacl failed")
-                os.fsync(handle.fileno())
+                handle.close()
+                raw.flush()
+                os.fsync(raw.fileno())
             finally:
                 if proc.poll() is None:
                     proc.kill()
@@ -151,7 +162,7 @@ def snapshot(uuid, output_dir):
     except BaseException:
         (dest / filename).unlink(missing_ok=True)
         raise
-    return {"file": filename, "share": item.get("name", ""), "bytes": (dest / filename).stat().st_size, "skipped_symlinks": skipped}
+    return {"file": filename, "share": item.get("name", ""), "bytes": (dest / filename).stat().st_size, "skipped_symlinks": skipped, "uncompressed_bytes": total}
 
 
 def main():
