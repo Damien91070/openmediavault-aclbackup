@@ -39,9 +39,9 @@ data:
             params:
               uuid: "{{ _selected[0].uuid }}"
             progressMessage: _("Exporting ACL snapshot ...")
-            successNotification: _("ACL snapshot saved on the server in /var/lib/openmediavault/aclbackup.")
+            successNotification: "Saved: {{ _response.file }} ({{ _response.bytes }} bytes; {{ _response.skipped_symlinks }} symlinks skipped)"
 
     buttonAlign: center
     buttons:
-      - text: "ACL Backup — v0.1.1-alpha1 | 2026-12-21"
+      - text: "ACL Backup — v0.1.2-alpha1 | 2026-12-21"
         disabled: true
