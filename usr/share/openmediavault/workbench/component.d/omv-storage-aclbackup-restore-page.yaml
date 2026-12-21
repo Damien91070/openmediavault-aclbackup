@@ -35,7 +35,7 @@ data:
     buttons:
       - template: submit
         text: _("Simulate")
-      - text: _("Import")
+      - text: _("Import compressed file")
         execute:
           type: url
           url: "/externalRedirect/aclbackup-transfer.html"
