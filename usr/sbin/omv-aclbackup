@@ -128,7 +128,8 @@ def snapshot(uuid, output_dir):
         fail("Insufficient free space for ACL snapshot")
     filename = snapshot_filename(item.get("name", ""))
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
-    fd = os.open(dest / filename, flags, 0o600)
+    partial = dest / (filename + ".partial")
+    fd = os.open(partial, flags, 0o600)
     try:
         with os.fdopen(fd, "wb") as raw, gzip.GzipFile(fileobj=raw, mode="wb", compresslevel=6) as handle:
             total = 0
@@ -159,10 +160,58 @@ def snapshot(uuid, output_dir):
                 if proc.poll() is None:
                     proc.kill()
                 proc.wait()
+        os.link(partial, dest / filename)
+        partial.unlink()
     except BaseException:
-        (dest / filename).unlink(missing_ok=True)
+        partial.unlink(missing_ok=True)
         raise
     return {"file": filename, "share": item.get("name", ""), "bytes": (dest / filename).stat().st_size, "skipped_symlinks": skipped, "uncompressed_bytes": total}
+
+
+BACKUP_PATTERN = re.compile(r"(?:ACL-[\w.-]{1,48}-\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}Z-[0-9a-f]{8}\.acl(?:\.gz)?|acl-[0-9a-fA-F-]{36}-\d{8}T\d{6}Z-[0-9a-f]{8}\.acl)\Z")
+
+
+def backup_directory(output_dir):
+    dest = Path(output_dir)
+    info = dest.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
+        fail("Unsafe backup directory")
+    return dest
+
+
+def backup_entry(dest, name):
+    if not isinstance(name, str) or not BACKUP_PATTERN.fullmatch(name):
+        fail("Invalid backup filename")
+    path = dest / name
+    info = path.lstat()
+    if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_nlink != 1 or info.st_mode & 0o077:
+        fail("Unsafe backup file")
+    return path, info
+
+
+def list_backups(output_dir):
+    dest = backup_directory(output_dir)
+    rows = []
+    for path in dest.iterdir():
+        if not BACKUP_PATTERN.fullmatch(path.name):
+            continue
+        try:
+            _, info = backup_entry(dest, path.name)
+        except (ValueError, FileNotFoundError):
+            continue
+        rows.append({"file": path.name, "bytes": info.st_size,
+                     "date": datetime.fromtimestamp(info.st_mtime, timezone.utc).isoformat()})
+    return sorted(rows, key=lambda row: row["date"], reverse=True)
+
+
+def delete_backups(output_dir, names):
+    dest = backup_directory(output_dir)
+    if not names or len(names) > 1000 or len(set(names)) != len(names):
+        fail("Invalid backup selection")
+    paths = [backup_entry(dest, name)[0] for name in names]
+    for path in paths:
+        path.unlink()
+    return {"deleted": len(paths)}
 
 
 def main():
@@ -172,11 +221,20 @@ def main():
     exp = sub.add_parser("export", help="Export ACLs for one share (read-only)")
     exp.add_argument("--uuid", required=True)
     exp.add_argument("--output-dir", required=True)
+    for action in ("backups", "delete"):
+        cmd = sub.add_parser(action)
+        cmd.add_argument("--output-dir", required=True)
+        if action == "delete":
+            cmd.add_argument("names", nargs="+")
     args = parser.parse_args()
     try:
         if args.action == "list":
             result = [{"uuid": x.get("uuid"), "name": x.get("name")}
                       for x in shared_folders()]
+        elif args.action == "backups":
+            result = list_backups(args.output_dir)
+        elif args.action == "delete":
+            result = delete_backups(args.output_dir, args.names)
         else:
             result = snapshot(args.uuid, args.output_dir)
         print(json.dumps(result, ensure_ascii=False))
