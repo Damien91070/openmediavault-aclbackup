@@ -85,21 +85,25 @@ def resolve_share(uuid, folders=None):
 
 
 def assert_safe_tree(root):
-    """Fail closed on symlinks and nested mountpoints, including bind mounts."""
+    """Count skipped symlinks; reject nested mounts and special files."""
+    skipped = 0
     device = os.lstat(root).st_dev
-    for current, dirs, files in os.walk(root, topdown=True, followlinks=False):
+    for current, dirs, files in os.walk(root, topdown=True, followlinks=False, onerror=lambda exc: fail(str(exc))):
         for name in dirs + files:
             entry = Path(current, name)
             info = os.lstat(entry)
             if stat.S_ISLNK(info.st_mode):
-                fail("Symbolic link in selected tree: " + str(entry))
+                skipped += 1
+                continue
             if info.st_dev != device or os.path.ismount(entry):
                 fail("Nested mount in selected tree: " + str(entry))
             if not (stat.S_ISDIR(info.st_mode) or stat.S_ISREG(info.st_mode)):
                 fail("Unsupported special file in selected tree: " + str(entry))
 
+    return skipped
 
-def snapshot_filename(name, uuid):
+
+def snapshot_filename(name):
     # Keep a readable share name, but never allow path separators or traversal.
     safe_name = re.sub(r"[^\w.-]+", "_", str(name), flags=re.UNICODE)
     safe_name = safe_name.strip("._-")[:48] or "share"
@@ -109,7 +113,7 @@ def snapshot_filename(name, uuid):
 
 def snapshot(uuid, output_dir):
     root, item = resolve_share(uuid)
-    assert_safe_tree(root)
+    skipped = assert_safe_tree(root)
     dest = Path(output_dir)
     if not dest.is_dir() or dest.is_symlink():
         fail("Snapshot directory is unavailable")
@@ -117,7 +121,7 @@ def snapshot(uuid, output_dir):
         fail("Snapshot directory must be owned by root")
     if os.stat(dest).st_mode & 0o022:
         fail("Snapshot directory must not be writable by group/others")
-    filename = snapshot_filename(item.get("name", ""), uuid)
+    filename = snapshot_filename(item.get("name", ""))
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
     fd = os.open(dest / filename, flags, 0o600)
     try:
@@ -147,7 +151,7 @@ def snapshot(uuid, output_dir):
     except BaseException:
         (dest / filename).unlink(missing_ok=True)
         raise
-    return {"file": filename, "share": item.get("name", ""), "bytes": (dest / filename).stat().st_size}
+    return {"file": filename, "share": item.get("name", ""), "bytes": (dest / filename).stat().st_size, "skipped_symlinks": skipped}
 
 
 def main():
