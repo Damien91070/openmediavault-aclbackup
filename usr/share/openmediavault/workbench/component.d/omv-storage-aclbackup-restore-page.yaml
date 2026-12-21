@@ -4,6 +4,11 @@ data:
   name: omv-storage-aclbackup-restore-page
   type: formPage
   config:
+    request:
+      service: AclBackup
+      post:
+        method: simulateBackup
+        progressMessage: _("Validating ACL snapshot ...")
     fields:
       - type: sharedFolderSelect
         name: uuid
@@ -15,6 +20,8 @@ data:
         label: _("Existing backup")
         valueField: file
         textField: file
+        validators:
+          required: true
         store:
           proxy:
             service: AclBackup
@@ -25,34 +32,12 @@ data:
                 limit: -1
                 sortfield: date
                 sortdir: DESC
-      - type: fileInput
-        name: content
-        label: _("Import ACL text file")
-        accept: ".acl"
-        rows: 5
-        trim: false
     buttons:
-      - text: _("Simulate")
-        execute:
-          type: request
-          request:
-            service: AclBackup
-            method: simulateBackup
-            params:
-              uuid: "{{ uuid }}"
-              file: "{{ file }}"
-            progressMessage: _("Validating ACL snapshot ...")
-            successNotification: "Simulation passed: {{ _response.entries }} entries"
+      - template: submit
+        text: _("Simulate")
       - text: _("Import")
         execute:
-          type: request
-          request:
-            service: AclBackup
-            method: importBackup
-            params:
-              uuid: "{{ uuid }}"
-              content: "{{ content }}"
-            progressMessage: _("Validating imported ACL snapshot ...")
-            successNotification: "Imported: {{ _response.file }}"
+          type: url
+          url: "/externalRedirect/aclbackup-transfer.html"
       - text: _("Restore (not enabled in this alpha)")
         disabled: true
