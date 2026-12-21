@@ -37,7 +37,7 @@ data:
             service: AclBackup
             method: exportShare
             params:
-              uuid: "{{ _selected[0].uuid }}"
+              uuid: "{{ uuid }}"
             progressMessage: _("Exporting ACL snapshot ...")
             successNotification: "Saved: {{ _response.file }} ({{ _response.bytes }} compressed bytes / {{ _response.uncompressed_bytes }} raw bytes; {{ _response.skipped_symlinks }} symlinks skipped)"
 
