@@ -70,7 +70,7 @@ class AclBackup extends \OMV\Rpc\ServiceAbstract
         $this->validateMethodContext($context, ["role" => OMV_ROLE_ADMINISTRATOR]);
         if (!isset($params["file"]) || !is_string($params["file"]) ||
             !preg_match('/^(ACL-|acl-)[^\\/]+$/D', $params["file"])) {
-            throw new \\OMV\\Exception("Invalid backup filename");
+            throw new \OMV\Exception("Invalid backup filename");
         }
         return json_decode_safe($this->runCli(["delete", "--output-dir", "/var/lib/openmediavault/aclbackup", "--", $params["file"]]), true);
     }
