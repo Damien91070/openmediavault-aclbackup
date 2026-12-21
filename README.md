@@ -1,40 +1,38 @@
 # openmediavault-aclbackup
 
-Experimental native OpenMediaVault 8 / Debian 13 plugin for POSIX ACL backups.
+Experimental OpenMediaVault 8 / Debian 13 plugin for POSIX ACL backups.
 
-> **Status: 0.1.2 alpha — READ ONLY. Not ready for a production NAS.**
+> **Status: 0.2.2 alpha1 — experimental. Actual ACL restoration is disabled.**
 >
-> This version only creates server-side ACL exports. It does **not** import,
-> restore, preview, compare, or download snapshots through the browser yet.
-> The Workbench/RPC integration has not been validated on a running OMV 8 VM.
+> Export, browser download, deletion, dry-run simulation and native plain-text ACL import have been tested on an OMV 8 installation. A small compose share completed an export/download/import round trip with identical SHA-256 hashes of the uncompressed snapshots. This is not a comprehensive security audit or production readiness guarantee.
 
-## Features implemented
+## Features
 
-- Native Workbench page under **Storage → ACL Backup** (experimental).
-- Lists shares from the OMV configuration database.
-- Creates `getfacl` snapshots of a selected share in
-  `/var/lib/openmediavault/aclbackup/` (root-only, mode `0700`).
-- Captures numeric user/group IDs, owners, POSIX permissions and both access
-  and default ACLs.
-- Validates the share UUID and resolves the share using its OMV mountpoint
-  rather than accepting a client-supplied path.
-- Skips symbolic links without following them; refuses detected nested mounts and special files. Rejects
-  snapshots larger than 64 MiB. Snapshots include a sanitized share name, UTC timestamp and random suffix (no overwrite).
+- Native Workbench navigation under **Storage → ACL Backup**.
+- Export numeric owners, groups, POSIX permissions, access/default ACLs and special mode flags using getfacl.
+- GZIP-compressed snapshots stored in `/var/lib/openmediavault/aclbackup/` (root-only).
+- Unique filenames with share name, UTC timestamp and random suffix.
+- Backup history, deletion and native browser download.
+- Import plain `.acl` / `.acls` files through Workbench; compressed imports use a temporary separate transfer page.
+- Validate imported snapshots and simulate restoration using setfacl --test, without applying ACLs.
+- Imported snapshots are stored in canonical `.acl.gz` format.
+- Skip symbolic links; reject detected nested mounts and special files. Export raw size limit: 1 GiB.
+
+## Pending upstream Workbench enhancement
+
+Native binary import is currently blocked by the Workbench fileInput component, which reads files as UTF-8 text. An optional Base64 encoding mode has been proposed for discussion with OMV; the feature request is prepared but not yet published.
+
+Until a supported binary input mechanism is available, compressed imports retain the separate transfer page. Plain-text import remains native. The goal is to remove the separate page without patching OMV core files.
 
 ## Important limitations
 
-- **No restore function is available.** Do not run `setfacl --restore` on a
-  production share without separately reviewing the snapshot and its paths.
-- Does not export extended attributes, SELinux labels or Samba share settings.
-- A share tree can change while it is being scanned/exported; symlink protection
-  is best-effort, not race-free. Do not use on untrusted, concurrently mutable trees.
-- Large directories and busy filesystems may take considerable time to scan.
-- No ACL file download button yet: retrieve files using an authenticated secure
-  transfer as root or wait for a later release.
-- The snapshot only records metadata, **not data or file contents**.
-- Linux `getfacl --absolute-names` records absolute paths. These exports are
-  **not portable** to another filesystem/path without careful rewriting.
-- Requires validation on OMV 8 before installation on a production NAS.
+- Actual restoration is disabled. Do not manually apply unreviewed snapshots.
+- Snapshots contain metadata, not file contents, extended attributes or Samba share settings.
+- Absolute paths are not portable across different filesystem paths.
+- Tree checks are best-effort, not race-free; do not use on untrusted concurrently mutable trees. Same-device bind mounts and hardlinks need further review.
+- Import and download have transfer size limits; OMV HTTP/PHP limits may be lower than plugin limits.
+- Large or busy shares may take considerable time to scan.
+- Further security review and integration testing are required.
 
 ## Local unit tests
 
@@ -45,21 +43,19 @@ php -l usr/share/openmediavault/engined/rpc/aclbackup.inc
 
 ## Building an experimental .deb
 
-Build inside Debian 13 with `debhelper` installed:
+Build inside Debian 13 with debhelper installed:
 
 ```sh
 dpkg-buildpackage -us -uc -b
 ```
 
-Install **only on a disposable OMV 8 test VM** and validate the Workbench
-navigation, RPC authorization and read-only export behavior. Never test
-unreviewed plugin builds on your production NAS.
+Use a disposable OMV 8 test VM for new builds. GitHub Actions provides experimental package artifacts.
 
 ## Roadmap
 
-- 0.1.x: production-quality read-only export plus browser download.
-- 0.2.x: audited import parser and dry-run preview, no writes.
-- 0.3.x: safe restoration with backups, identity mapping and rollback.
-- 1.0: tested and documented release.
+- Complete native compressed import when a supported Workbench mechanism is available.
+- Polish export feedback and validate download staging cleanup.
+- Harden snapshot validation and add comprehensive security tests.
+- Implement actual restoration last, with pre-restore snapshots, explicit confirmation and rollback planning.
 
 License: GPL-3.0-or-later.
