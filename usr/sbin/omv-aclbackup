@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Read-only POSIX ACL snapshot utility for OpenMediaVault.
 
-The writable import/restore path is intentionally not implemented.
+Import writes backup archives only; actual ACL restoration is disabled.
 """
 
 import argparse
@@ -218,10 +218,11 @@ def delete_backups(output_dir, names):
     return {"deleted": len(paths)}
 
 
-def validate_snapshot(source, root, target):
+def validate_snapshot(source, root, target, target_dir=None):
     """Validate numeric getfacl records before passing them to setfacl."""
     with source.open("rb") as probe:
         opener = gzip.open if probe.read(2) == b"\x1f\x8b" else open
+    target_dir = target_dir or tempfile.gettempdir()
     total = 0
     count = 0
     seen = set()
@@ -266,6 +267,8 @@ def validate_snapshot(source, root, target):
                         if acl[1] not in ("user", "group"):
                             fail("Invalid ACL identifier")
                         (pwd.getpwuid if acl[1] == "user" else grp.getgrgid)(int(acl[2]))
+            if shutil.disk_usage(target_dir).free < MIN_FREE_BYTES + len(raw):
+                fail("Insufficient free space for snapshot validation")
             target.write(raw)
     if not count:
         fail("Empty snapshot")
@@ -276,8 +279,8 @@ def simulate_backup(uuid, output_dir, name):
     root, _ = resolve_share(uuid)
     assert_safe_tree(root)
     source, _ = backup_entry(backup_directory(output_dir), name)
-    with tempfile.TemporaryFile() as validated:
-        count = validate_snapshot(source, root, validated)
+    with tempfile.TemporaryFile(dir=output_dir) as validated:
+        count = validate_snapshot(source, root, validated, output_dir)
         validated.seek(0)
         result = subprocess.run(["setfacl", "--test", "--restore=-"], stdin=validated,
                                 stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=600)
@@ -308,7 +311,10 @@ def import_backup(uuid, output_dir, input_path):
             with os.fdopen(fd, "wb") as raw:
                 fd = -1
                 with gzip.GzipFile(fileobj=raw, mode="wb") as compressed:
-                    shutil.copyfileobj(validated, compressed)
+                    while (chunk := validated.read(1024 * 1024)):
+                        if shutil.disk_usage(dest).free < MIN_FREE_BYTES + len(chunk):
+                            fail("Insufficient free space for imported snapshot")
+                        compressed.write(chunk)
                 raw.flush()
                 os.fsync(raw.fileno())
         os.link(partial, dest / filename)
