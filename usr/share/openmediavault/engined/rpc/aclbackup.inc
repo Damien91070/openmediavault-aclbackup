@@ -18,6 +18,8 @@ class AclBackup extends \OMV\Rpc\ServiceAbstract
         $this->registerMethod("exportShare");
         $this->registerMethod("getBackups");
         $this->registerMethod("deleteBackup");
+        $this->registerMethod("simulateBackup");
+        $this->registerMethod("importBackup");
     }
 
     public function getShareList($params, $context)
@@ -73,6 +75,38 @@ class AclBackup extends \OMV\Rpc\ServiceAbstract
             throw new \OMV\Exception("Invalid backup filename");
         }
         return json_decode_safe($this->runCli(["delete", "--output-dir", "/var/lib/openmediavault/aclbackup", "--", $params["file"]]), true);
+    }
+
+    public function simulateBackup($params, $context)
+    {
+        $this->validateMethodContext($context, ["role" => OMV_ROLE_ADMINISTRATOR]);
+        if (!isset($params["uuid"], $params["file"]) || !is_string($params["uuid"]) || !is_string($params["file"])) {
+            throw new \OMV\Exception("Invalid simulation parameters");
+        }
+        return json_decode_safe($this->runCli(["simulate", "--uuid", $params["uuid"], "--output-dir", "/var/lib/openmediavault/aclbackup", "--", $params["file"]]), true);
+    }
+
+    public function importBackup($params, $context)
+    {
+        $this->validateMethodContext($context, ["role" => OMV_ROLE_ADMINISTRATOR]);
+        if (!isset($params["uuid"], $params["content"]) || !is_string($params["uuid"]) ||
+            !is_string($params["content"]) || strlen($params["content"]) > 32 * 1024 * 1024 ||
+            strlen($params["content"]) === 0) {
+            throw new \OMV\Exception("Invalid import or file exceeds 32 MiB");
+        }
+        $tmp = tempnam("/var/lib/openmediavault/aclbackup", ".import-");
+        if ($tmp === false) {
+            throw new \OMV\Exception("Cannot create import file");
+        }
+        try {
+            chmod($tmp, 0600);
+            if (file_put_contents($tmp, $params["content"]) !== strlen($params["content"])) {
+                throw new \OMV\Exception("Cannot write import file");
+            }
+            return json_decode_safe($this->runCli(["import", "--uuid", $params["uuid"], "--output-dir", "/var/lib/openmediavault/aclbackup", "--", $tmp]), true);
+        } finally {
+            unlink($tmp);
+        }
     }
 
     private function runCli(array $args)
