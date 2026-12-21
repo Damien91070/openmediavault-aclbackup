@@ -146,7 +146,7 @@ class AclBackup extends \OMV\Rpc\ServiceAbstract
         }
         try {
             if (file_put_contents($tmp, $content) !== strlen($content) ||
-                !chgrp($tmp, "www-data") || !chmod($tmp, 0640)) {
+                !chgrp($tmp, "openmediavault-webgui") || !chmod($tmp, 0640)) {
                 throw new \OMV\Exception("Cannot write download");
             }
             return ["filename" => $result["file"], "filepath" => $tmp, "unlink" => true,
