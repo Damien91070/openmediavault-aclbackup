@@ -130,6 +130,31 @@ class RestoreValidationTests(unittest.TestCase):
             self.assertEqual(aclbackup.validate_snapshot(source, root, output), 1)
             self.assertEqual(output.getvalue(), payload)
 
+    def test_low_disk_space_rejects_import_and_cleans_partial(self):
+        from collections import namedtuple
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / "test.acl"
+            source.write_text(f"# file: {root}\nuser::rwx\ngroup::r-x\nother::---\n")
+            usage = namedtuple("Usage", "total used free")(1024, 1024, 0)
+            with patch.object(aclbackup, "resolve_share", return_value=(root, {"name": "test"})), patch.object(aclbackup, "backup_directory", return_value=root), patch.object(aclbackup.shutil, "disk_usage", return_value=usage), patch.object(aclbackup.subprocess, "run") as runner:
+                with self.assertRaisesRegex(ValueError, "Insufficient free space"):
+                    aclbackup.import_backup("test", root, source)
+                runner.assert_not_called()
+            self.assertEqual(list(root.iterdir()), [source])
+
+    def test_reject_duplicate_and_symlink_paths(self):
+        import io
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / "test.acl"
+            link = root / "link"
+            link.symlink_to("/etc")
+            for payload in (f"# file: {root}\nuser::rwx\n# file: {root}\nuser::rwx\n", f"# file: {link}\nuser::rwx\n"):
+                source.write_text(payload)
+                with self.assertRaises(ValueError):
+                    aclbackup.validate_snapshot(source, root, io.BytesIO())
+
     def test_reject_traversal_filename(self):
         with self.assertRaisesRegex(ValueError, "Invalid backup filename"):
             aclbackup.backup_entry(Path("/tmp"), "../etc/passwd")
