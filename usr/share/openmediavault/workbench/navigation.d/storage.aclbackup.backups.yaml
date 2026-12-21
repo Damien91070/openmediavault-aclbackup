@@ -1,0 +1,8 @@
+version: "1.0"
+type: navigation-item
+data:
+  path: "storage.aclbackup.backups"
+  position: 20
+  text: _("Backups")
+  icon: "mdi:archive"
+  url: "/storage/aclbackup/backups"
