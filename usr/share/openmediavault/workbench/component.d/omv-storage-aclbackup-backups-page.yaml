@@ -1,0 +1,46 @@
+version: "1.0"
+type: component
+data:
+  name: omv-storage-aclbackup-backups-page
+  type: datatablePage
+  config:
+    rowId: file
+    selectionType: multi
+    rowEnumFmt: "{{ file }}"
+    store:
+      proxy:
+        service: AclBackup
+        get:
+          method: getBackups
+    columns:
+      - name: _("Backup")
+        prop: file
+        flexGrow: 4
+        sortable: true
+      - name: _("Size (bytes)")
+        prop: bytes
+        sortable: true
+      - name: _("Date (UTC)")
+        prop: date
+        sortable: true
+    actions:
+      - type: iconButton
+        icon: "mdi:delete"
+        tooltip: _("Delete selected backups")
+        enabledConstraints:
+          minSelected: 1
+        confirmationDialogConfig:
+          template: confirmation-danger
+          title: _("Delete backups")
+          message: _("Permanently delete the selected ACL backup files?")
+        execute:
+          type: request
+          request:
+            service: AclBackup
+            method: deleteBackup
+            params:
+              file: "{{ file }}"
+            progressMessage: _("Deleting selected backups ...")
+    buttons:
+      - text: _("Export")
+        url: "/storage/aclbackup"
