@@ -1,0 +1,7 @@
+openmediavault-aclbackup (0.1.0~alpha1) unstable; urgency=medium
+
+  * Initial read-only ACL snapshot prototype for OMV 8.
+  * Refuse unsafe paths, symlinks, nested mount points and special files.
+  * Add Workbench shared folder selector and a snapshot action.
+
+ -- Damien91070 <noreply@github.com>  Mon, 21 Dec 2026 10:00:00 +0100

@@ -1,0 +1,81 @@
+"""Pure-Python safety tests. Run using `python3 -m unittest discover -s tests`."""
+import importlib.machinery
+import importlib.util
+import json
+import os
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+SOURCE = Path(__file__).resolve().parents[1] / "usr/sbin/omv-aclbackup"
+loader = importlib.machinery.SourceFileLoader("aclbackup", str(SOURCE))
+spec = importlib.util.spec_from_loader(loader.name, loader)
+aclbackup = importlib.util.module_from_spec(spec)
+loader.exec_module(aclbackup)
+
+
+class TreeSafetyTests(unittest.TestCase):
+    def test_plain_tree(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "dir").mkdir()
+            (root / "dir" / "file").write_text("hello")
+            aclbackup.assert_safe_tree(root)
+
+    def test_reject_symlink_to_outside(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "outside").symlink_to("/etc")
+            with self.assertRaisesRegex(ValueError, "Symbolic link"):
+                aclbackup.assert_safe_tree(root)
+
+    def test_reject_fifo(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            os.mkfifo(root / "pipe")
+            with self.assertRaisesRegex(ValueError, "Unsupported special"):
+                aclbackup.assert_safe_tree(root)
+
+    def test_reject_nested_mount(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "mounted").mkdir()
+            original = aclbackup.os.path.ismount
+            with patch.object(aclbackup.os.path, "ismount", side_effect=lambda p: Path(p).name == "mounted" or original(p)):
+                with self.assertRaisesRegex(ValueError, "Nested mount"):
+                    aclbackup.assert_safe_tree(root)
+
+
+class ConfigTests(unittest.TestCase):
+    def test_invalid_uuid(self):
+        with self.assertRaisesRegex(ValueError, "Invalid shared-folder"):
+            aclbackup.resolve_share("../../etc", [])
+
+    def test_missing_share(self):
+        with self.assertRaisesRegex(ValueError, "not found"):
+            aclbackup.resolve_share("01234567-89ab-cdef-0123-456789abcdef", [])
+
+    def test_bad_relative_paths(self):
+        uuid = "01234567-89ab-cdef-0123-456789abcdef"
+        mount = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+        for path in ("../etc", "/etc", "safe/../etc", "safe//etc", "safe/./etc"):
+            with self.subTest(path=path):
+                share = [{"uuid": uuid, "name": "x", "reldirpath": path, "mntentref": mount}]
+                with self.assertRaisesRegex(ValueError, "Unsafe|Invalid"):
+                    aclbackup.resolve_share(uuid, share)
+
+    def test_reject_missing_share_path(self):
+        uuid = "01234567-89ab-cdef-0123-456789abcdef"
+        mount = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+        with tempfile.TemporaryDirectory() as temp:
+            share = [{"uuid": uuid, "name": "test", "reldirpath": "nonexistent/", "mntentref": mount}]
+            fake = json.dumps([{"uuid": mount, "dir": "/srv/dev-disk-by-uuid-xxxxx"}])
+            with patch.object(aclbackup.subprocess, "run") as runner:
+                runner.return_value.stdout = fake
+                with self.assertRaises((ValueError, FileNotFoundError)):
+                    aclbackup.resolve_share(uuid, share)
+
+
+if __name__ == "__main__":
+    unittest.main()

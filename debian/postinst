@@ -1,0 +1,10 @@
+#!/bin/sh
+set -e
+case "$1" in
+  configure)
+    install -d -o root -g root -m 0700 /var/lib/openmediavault/aclbackup
+    dpkg-trigger update-workbench
+    ;;
+esac
+#DEBHELPER#
+exit 0
