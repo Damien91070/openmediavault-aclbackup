@@ -1,0 +1,101 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: openmediavault-aclbackup\n"
+"Language: fr_FR\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+msgid "ACL Backup"
+msgstr "Sauvegarde des ACL"
+
+msgid "ACL Backups"
+msgstr "Sauvegardes des ACL"
+
+msgid "Export"
+msgstr "Exporter"
+
+msgid "Backups"
+msgstr "Sauvegardes"
+
+msgid "Restore"
+msgstr "Restaurer"
+
+msgid "Backup"
+msgstr "Sauvegarde"
+
+msgid "Size (bytes)"
+msgstr "Taille (octets)"
+
+msgid "Date (UTC)"
+msgstr "Date (UTC)"
+
+msgid "Download"
+msgstr "Télécharger"
+
+msgid "Cancel"
+msgstr "Annuler"
+
+msgid "Delete"
+msgstr "Supprimer"
+
+msgid "Deleting selected backups ..."
+msgstr "Suppression des sauvegardes sélectionnées ..."
+
+msgid "Back"
+msgstr "Retour"
+
+msgid "Shared folder"
+msgstr "Dossier partagé"
+
+msgid "UUID"
+msgstr "UUID"
+
+msgid "Create server-side ACL snapshot (alpha)"
+msgstr "Créer une sauvegarde des ACL sur le serveur (alpha)"
+
+msgid "Exporting ACL snapshot ..."
+msgstr "Exportation des ACL ..."
+
+msgid "Validating and importing ACL snapshot ..."
+msgstr "Validation et importation des ACL ..."
+
+msgid "ACL file (uncompressed)"
+msgstr "Fichier ACL (non compressé)"
+
+msgid "Import"
+msgstr "Importer"
+
+msgid "Import successful"
+msgstr "Importation réussie"
+
+msgid "The ACL snapshot has been validated and saved. No ACLs have been modified."
+msgstr "La sauvegarde des ACL a été validée et enregistrée. Aucune ACL n’a été modifiée."
+
+msgid "OK"
+msgstr "OK"
+
+msgid "Validating ACL snapshot ..."
+msgstr "Validation de la sauvegarde des ACL ..."
+
+msgid "Existing backup"
+msgstr "Sauvegarde existante"
+
+msgid "Simulate"
+msgstr "Simuler"
+
+msgid "Simulation successful"
+msgstr "Simulation réussie"
+
+msgid "The ACL snapshot passed validation. No ACLs have been modified."
+msgstr "La sauvegarde des ACL a passé la validation. Aucune ACL n’a été modifiée."
+
+msgid "Import ACL file"
+msgstr "Importer un fichier ACL"
+
+msgid "Import compressed file"
+msgstr "Importer un fichier compressé"
+
+msgid "Restore (not enabled in this alpha)"
+msgstr "Restaurer (désactivé dans cette version alpha)"
