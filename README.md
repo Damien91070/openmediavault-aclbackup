@@ -2,7 +2,7 @@
 
 Experimental native OpenMediaVault 8 / Debian 13 plugin for POSIX ACL backups.
 
-> **Status: 0.1.0 alpha — READ ONLY. Not ready for a production NAS.**
+> **Status: 0.1.2 alpha — READ ONLY. Not ready for a production NAS.**
 >
 > This version only creates server-side ACL exports. It does **not** import,
 > restore, preview, compare, or download snapshots through the browser yet.
@@ -18,8 +18,8 @@ Experimental native OpenMediaVault 8 / Debian 13 plugin for POSIX ACL backups.
   and default ACLs.
 - Validates the share UUID and resolves the share using its OMV mountpoint
   rather than accepting a client-supplied path.
-- Refuses symlinks, nested mounts and special files in the tree. Rejects
-  snapshots larger than 64 MiB. Snapshots get unique names (no overwrite).
+- Skips symbolic links without following them; refuses detected nested mounts and special files. Rejects
+  snapshots larger than 64 MiB. Snapshots include a sanitized share name, UTC timestamp and random suffix (no overwrite).
 
 ## Important limitations
 
