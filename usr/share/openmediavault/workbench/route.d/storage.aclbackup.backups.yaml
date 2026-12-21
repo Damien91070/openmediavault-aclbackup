@@ -1,0 +1,6 @@
+version: "1.0"
+type: route
+data:
+  url: "/storage/aclbackup/backups"
+  title: _("ACL Backups")
+  component: omv-storage-aclbackup-backups-page
