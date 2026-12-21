@@ -1,6 +1,6 @@
 version: "1.0"
 type: route
 data:
-  url: "/storage/aclbackup"
+  url: "/storage/aclbackup/export"
   title: _("ACL Backup")
   component: omv-storage-aclbackup-datatable-page
