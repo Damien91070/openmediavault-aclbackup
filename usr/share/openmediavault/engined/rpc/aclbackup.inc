@@ -21,6 +21,7 @@ class AclBackup extends \OMV\Rpc\ServiceAbstract
         $this->registerMethod("simulateBackup");
         $this->registerMethod("importBackup");
         $this->registerMethod("downloadBackup");
+        $this->registerMethod("prepareDownload");
     }
 
     public function getShareList($params, $context)
@@ -128,6 +129,32 @@ class AclBackup extends \OMV\Rpc\ServiceAbstract
             throw new \OMV\Exception("Select a backup");
         }
         return json_decode_safe($this->runCli(["download", "--output-dir", "/var/lib/openmediavault/aclbackup", "--", $params["file"]]), true);
+    }
+
+    public function prepareDownload($params, $context)
+    {
+        $result = $this->downloadBackup($params, $context);
+        $content = base64_decode($result["content"], true);
+        $dir = "/var/lib/openmediavault/aclbackup-download";
+        if ($content === false || !is_dir($dir) || is_link($dir)) {
+            throw new \OMV\Exception("Download staging unavailable");
+        }
+        $tmp = tempnam($dir, "acl-");
+        if ($tmp === false || dirname($tmp) !== $dir) {
+            if ($tmp !== false) unlink($tmp);
+            throw new \OMV\Exception("Cannot stage download");
+        }
+        try {
+            if (file_put_contents($tmp, $content) !== strlen($content) ||
+                !chgrp($tmp, "www-data") || !chmod($tmp, 0640)) {
+                throw new \OMV\Exception("Cannot write download");
+            }
+            return ["filename" => $result["file"], "filepath" => $tmp, "unlink" => true,
+                "headers" => ["Content-Type" => "application/octet-stream"]];
+        } catch (\Throwable $e) {
+            unlink($tmp);
+            throw $e;
+        }
     }
 
     private function runCli(array $args)
