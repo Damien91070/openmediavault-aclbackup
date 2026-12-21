@@ -21,7 +21,7 @@ class AclBackup extends \OMV\Rpc\ServiceAbstract
         $this->registerMethod("simulateBackup");
         $this->registerMethod("importBackup");
         $this->registerMethod("downloadBackup");
-        $this->registerMethod("prepareDownload");
+        $this->registerMethod("prepareDownload", null, ["allowlist" => ["download"]]);
     }
 
     public function getShareList($params, $context)
