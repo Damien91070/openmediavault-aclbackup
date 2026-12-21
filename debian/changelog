@@ -1,3 +1,9 @@
+openmediavault-aclbackup (0.1.1~alpha1) unstable; urgency=medium
+
+  * Display plugin version and release date below the shared folder table.
+
+ -- Damien91070 <141519250+Damien91070@users.noreply.github.com>  Mon, 21 Dec 2026 10:30:00 +0100
+
 openmediavault-aclbackup (0.1.0~alpha1) unstable; urgency=medium
 
   * Initial read-only ACL snapshot prototype for OMV 8.
