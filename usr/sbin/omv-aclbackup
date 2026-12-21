@@ -224,6 +224,7 @@ def validate_snapshot(source, root, target, target_dir=None):
         opener = gzip.open if probe.read(2) == b"\x1f\x8b" else open
     target_dir = target_dir or tempfile.gettempdir()
     total = 0
+    next_space_check = 0
     count = 0
     seen = set()
     current = None
@@ -267,8 +268,10 @@ def validate_snapshot(source, root, target, target_dir=None):
                         if acl[1] not in ("user", "group"):
                             fail("Invalid ACL identifier")
                         (pwd.getpwuid if acl[1] == "user" else grp.getgrgid)(int(acl[2]))
-            if shutil.disk_usage(target_dir).free < MIN_FREE_BYTES + len(raw):
-                fail("Insufficient free space for snapshot validation")
+            if total >= next_space_check:
+                if shutil.disk_usage(target_dir).free < MIN_FREE_BYTES + 1024 * 1024:
+                    fail("Insufficient free space for snapshot validation")
+                next_space_check = total + 1024 * 1024
             target.write(raw)
     if not count:
         fail("Empty snapshot")
