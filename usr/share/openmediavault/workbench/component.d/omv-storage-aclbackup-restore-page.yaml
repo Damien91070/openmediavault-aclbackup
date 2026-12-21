@@ -35,6 +35,13 @@ data:
     buttons:
       - template: submit
         text: _("Simulate")
+        confirmationDialogConfig:
+          template: information
+          title: _("Simulation successful")
+          message: _("The ACL snapshot passed validation. No ACLs have been modified.")
+          buttons:
+            - text: _("OK")
+              dialogResult: true
       - text: _("Import compressed file")
         execute:
           type: url
