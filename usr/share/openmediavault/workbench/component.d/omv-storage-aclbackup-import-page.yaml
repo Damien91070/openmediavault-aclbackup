@@ -1,0 +1,35 @@
+version: "1.0"
+type: component
+data:
+  name: omv-storage-aclbackup-import-page
+  type: formPage
+  config:
+    request:
+      service: AclBackup
+      post:
+        method: importBackup
+        progressMessage: _("Validating and importing ACL snapshot ...")
+    fields:
+      - type: sharedFolderSelect
+        name: uuid
+        label: _("Shared folder")
+        validators:
+          required: true
+      - type: fileInput
+        name: content
+        label: _("ACL file (uncompressed)")
+        accept: ".acl,.acls"
+        trim: false
+        validators:
+          required: true
+    buttons:
+      - template: submit
+        text: _("Import")
+        confirmationDialogConfig:
+          template: information
+          title: _("Import successful")
+          message: _("The ACL snapshot has been validated and saved. No ACLs have been modified.")
+          buttons:
+            - text: _("OK")
+              dialogResult: true
+      - template: back
