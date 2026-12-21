@@ -57,7 +57,7 @@ Successful imports are validated and saved as compressed snapshots in the backup
 
 ### Language
 
-The native Workbench interface includes a French translation catalog in version 0.2.4 alpha1. It is intended to follow the OMV interface language automatically, with English source strings as the fallback for untranslated plugin-specific labels. No separate language setting is required. French localization has been tested successfully on OMV 8. Switching to English and fallback for other languages still need verification. The temporary compressed-import page and technical backend errors remain in English.
+The native Workbench interface includes a French translation catalog in version 0.2.4 alpha1. It is intended to follow the OMV interface language automatically, with English source strings as the fallback for untranslated plugin-specific labels. No separate language setting is required. French localization and switching back to English have been tested successfully on OMV 8. Fallback for other languages has not been explicitly tested. The temporary compressed-import page and technical backend errors remain in English.
 
 ## Changes in 0.2.3 alpha1
 
@@ -67,7 +67,7 @@ The native Workbench interface includes a French translation catalog in version 
 
 ## Changes in 0.2.4 alpha1
 
-- Add native French Workbench translations; French display verified on OMV 8.
+- Add native French Workbench translations; French display and switching back to English verified on OMV 8.
 - No changes to the ACL engine or actual restoration policy.
 
 ## Pending upstream Workbench enhancement
@@ -107,7 +107,7 @@ Use a disposable OMV 8 test VM for new builds. GitHub Actions provides experimen
 
 - Complete native compressed import when a supported Workbench mechanism is available.
 - Export-to-history navigation and isolated cleanup mechanism tested on OMV 8; confirm scheduled 24-hour retention.
-- Verify English and other-language fallback.
+- Verify fallback for other languages if needed.
 - Harden snapshot validation and add comprehensive security tests.
 - Implement actual restoration last, with pre-restore snapshots, explicit confirmation and rollback planning.
 
