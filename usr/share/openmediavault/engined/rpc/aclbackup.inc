@@ -20,6 +20,7 @@ class AclBackup extends \OMV\Rpc\ServiceAbstract
         $this->registerMethod("deleteBackup");
         $this->registerMethod("simulateBackup");
         $this->registerMethod("importBackup");
+        $this->registerMethod("downloadBackup");
     }
 
     public function getShareList($params, $context)
@@ -80,7 +81,8 @@ class AclBackup extends \OMV\Rpc\ServiceAbstract
     public function simulateBackup($params, $context)
     {
         $this->validateMethodContext($context, ["role" => OMV_ROLE_ADMINISTRATOR]);
-        if (!isset($params["uuid"], $params["file"]) || !is_string($params["uuid"]) || !is_string($params["file"])) {
+        if (!isset($params["uuid"], $params["file"]) || !is_string($params["uuid"]) || !is_string($params["file"]) ||
+            !preg_match("/^[0-9a-fA-F-]{36}$/D", $params["uuid"]) || $params["file"] === "") {
             throw new \OMV\Exception("Invalid simulation parameters");
         }
         return json_decode_safe($this->runCli(["simulate", "--uuid", $params["uuid"], "--output-dir", "/var/lib/openmediavault/aclbackup", "--", $params["file"]]), true);
@@ -90,9 +92,19 @@ class AclBackup extends \OMV\Rpc\ServiceAbstract
     {
         $this->validateMethodContext($context, ["role" => OMV_ROLE_ADMINISTRATOR]);
         if (!isset($params["uuid"], $params["content"]) || !is_string($params["uuid"]) ||
-            !is_string($params["content"]) || strlen($params["content"]) > 32 * 1024 * 1024 ||
+            !is_string($params["content"]) || strlen($params["content"]) > 45 * 1024 * 1024 ||
             strlen($params["content"]) === 0) {
-            throw new \OMV\Exception("Invalid import or file exceeds 32 MiB");
+            throw new \OMV\Exception("Select a share and a nonempty file within the transfer limit");
+        }
+        if (!preg_match("/^[0-9a-fA-F-]{36}$/D", $params["uuid"])) {
+            throw new \OMV\Exception("Select a valid shared folder");
+        }
+        $content = $params["content"];
+        if (($params["encoding"] ?? "") === "base64") {
+            $content = base64_decode($content, true);
+        }
+        if ($content === false || strlen($content) === 0 || strlen($content) > 32 * 1024 * 1024) {
+            throw new \OMV\Exception("Invalid file or decoded file exceeds 32 MiB");
         }
         $tmp = tempnam("/var/lib/openmediavault/aclbackup", ".import-");
         if ($tmp === false) {
@@ -100,13 +112,22 @@ class AclBackup extends \OMV\Rpc\ServiceAbstract
         }
         try {
             chmod($tmp, 0600);
-            if (file_put_contents($tmp, $params["content"]) !== strlen($params["content"])) {
+            if (file_put_contents($tmp, $content) !== strlen($content)) {
                 throw new \OMV\Exception("Cannot write import file");
             }
             return json_decode_safe($this->runCli(["import", "--uuid", $params["uuid"], "--output-dir", "/var/lib/openmediavault/aclbackup", "--", $tmp]), true);
         } finally {
             unlink($tmp);
         }
+    }
+
+    public function downloadBackup($params, $context)
+    {
+        $this->validateMethodContext($context, ["role" => OMV_ROLE_ADMINISTRATOR]);
+        if (!isset($params["file"]) || !is_string($params["file"])) {
+            throw new \OMV\Exception("Select a backup");
+        }
+        return json_decode_safe($this->runCli(["download", "--output-dir", "/var/lib/openmediavault/aclbackup", "--", $params["file"]]), true);
     }
 
     private function runCli(array $args)
