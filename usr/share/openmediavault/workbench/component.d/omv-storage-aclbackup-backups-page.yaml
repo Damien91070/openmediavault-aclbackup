@@ -24,15 +24,7 @@ data:
         prop: date
         sortable: true
     actions:
-      - type: iconButton
-        icon: "mdi:delete"
-        tooltip: _("Delete selected backups")
-        enabledConstraints:
-          minSelected: 1
-        confirmationDialogConfig:
-          template: confirmation-danger
-          title: _("Delete backups")
-          message: _("Permanently delete the selected ACL backup files?")
+      - template: delete
         execute:
           type: request
           request:
@@ -43,4 +35,4 @@ data:
             progressMessage: _("Deleting selected backups ...")
     buttons:
       - text: _("Export")
-        url: "/storage/aclbackup"
+        url: "/storage/aclbackup/export"
