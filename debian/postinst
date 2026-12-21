@@ -3,9 +3,9 @@ set -e
 case "$1" in
   configure)
     install -d -o root -g root -m 0700 /var/lib/openmediavault/aclbackup
+    install -d -o root -g openmediavault-webgui -m 0730 /var/lib/openmediavault/aclbackup-download
     dpkg-trigger update-workbench
     ;;
 esac
-install -d -o root -g openmediavault-webgui -m 0730 /var/lib/openmediavault/aclbackup-download
 #DEBHELPER#
 exit 0
