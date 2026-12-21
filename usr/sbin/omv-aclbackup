@@ -6,6 +6,7 @@ The writable import/restore path is intentionally not implemented.
 
 import argparse
 import gzip
+import base64
 import pwd
 import grp
 import tempfile
@@ -219,14 +220,15 @@ def delete_backups(output_dir, names):
 
 def validate_snapshot(source, root, target):
     """Validate numeric getfacl records before passing them to setfacl."""
-    opener = gzip.open if source.name.endswith(".gz") else open
+    with source.open("rb") as probe:
+        opener = gzip.open if probe.read(2) == b"\x1f\x8b" else open
     total = 0
     count = 0
     seen = set()
     current = None
     device = root.stat().st_dev
     with opener(source, "rb") as stream:
-        for raw in stream:
+        while (raw := stream.readline(65537)):
             total += len(raw)
             if total > MAX_SNAPSHOT_BYTES or len(raw) > 65536:
                 fail("Snapshot exceeds validation limits")
@@ -287,6 +289,7 @@ def simulate_backup(uuid, output_dir, name):
 def import_backup(uuid, output_dir, input_path):
     root, item = resolve_share(uuid)
     dest = backup_directory(output_dir)
+    assert_safe_tree(root)
     source = Path(input_path)
     if not source.is_file() or source.is_symlink():
         fail("Invalid import source")
@@ -324,11 +327,13 @@ def main():
     exp = sub.add_parser("export", help="Export ACLs for one share (read-only)")
     exp.add_argument("--uuid", required=True)
     exp.add_argument("--output-dir", required=True)
-    for action in ("backups", "delete"):
+    for action in ("backups", "delete", "download"):
         cmd = sub.add_parser(action)
         cmd.add_argument("--output-dir", required=True)
         if action == "delete":
             cmd.add_argument("names", nargs="+")
+        elif action == "download":
+            cmd.add_argument("name")
     sim = sub.add_parser("simulate")
     sim.add_argument("--uuid", required=True)
     sim.add_argument("--output-dir", required=True)
@@ -346,6 +351,11 @@ def main():
             result = import_backup(args.uuid, args.output_dir, args.input_path)
         elif args.action == "simulate":
             result = simulate_backup(args.uuid, args.output_dir, args.name)
+        elif args.action == "download":
+            source, info = backup_entry(backup_directory(args.output_dir), args.name)
+            if info.st_size > 32 * 1024 * 1024:
+                fail("Download exceeds 32 MiB transfer limit")
+            result = {"file": args.name, "content": base64.b64encode(source.read_bytes()).decode("ascii")}
         elif args.action == "backups":
             result = list_backups(args.output_dir)
         elif args.action == "delete":
