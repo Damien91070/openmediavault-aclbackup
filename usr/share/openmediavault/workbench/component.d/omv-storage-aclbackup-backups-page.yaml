@@ -41,5 +41,5 @@ data:
               file: "{{ file }}"
             progressMessage: _("Deleting selected backups ...")
     buttons:
-      - text: _("Export")
+      - text: _("Back")
         url: "/storage/aclbackup/export"
