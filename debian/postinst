@@ -6,6 +6,6 @@ case "$1" in
     dpkg-trigger update-workbench
     ;;
 esac
-install -d -o root -g www-data -m 0730 /var/lib/openmediavault/aclbackup-download
+install -d -o root -g openmediavault-webgui -m 0730 /var/lib/openmediavault/aclbackup-download
 #DEBHELPER#
 exit 0
