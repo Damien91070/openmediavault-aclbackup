@@ -24,6 +24,15 @@ data:
         prop: date
         sortable: true
     actions:
+      - type: iconButton
+        icon: mdi:download
+        tooltip: _("Download")
+        enabledConstraints:
+          minSelected: 1
+          maxSelected: 1
+        execute:
+          type: url
+          url: '/externalRedirect/aclbackup-transfer.html%3Ffile%3D{{ file }}'
       - template: delete
         confirmationDialogConfig:
           template: confirmation-danger
