@@ -5,4 +5,4 @@ data:
   position: 95
   text: _("ACL Backup")
   icon: "mdi:shield-lock-outline"
-  url: "/storage/aclbackup/export"
+  url: "/storage/aclbackup"
