@@ -23,3 +23,10 @@ jobs:
         run: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends build-essential debhelper fakeroot python3
       - name: Build .deb
         run: dpkg-buildpackage -us -uc -b
+      - name: Upload Debian package
+        uses: actions/upload-artifact@v4
+        with:
+          name: openmediavault-aclbackup-deb
+          path: ../openmediavault-aclbackup_*.deb
+          if-no-files-found: error
+          retention-days: 30
