@@ -42,6 +42,10 @@ data:
           buttons:
             - text: _("OK")
               dialogResult: true
+      - text: _("Import ACL file")
+        execute:
+          type: url
+          url: "/storage/aclbackup/import"
       - text: _("Import compressed file")
         execute:
           type: url
