@@ -16,6 +16,8 @@ class AclBackup extends \OMV\Rpc\ServiceAbstract
     {
         $this->registerMethod("getShareList");
         $this->registerMethod("exportShare");
+        $this->registerMethod("getBackups");
+        $this->registerMethod("deleteBackup");
     }
 
     public function getShareList($params, $context)
@@ -53,6 +55,24 @@ class AclBackup extends \OMV\Rpc\ServiceAbstract
             throw new \OMV\Exception("Unexpected ACL snapshot response");
         }
         return $decoded;
+    }
+
+    public function getBackups($params, $context)
+    {
+        $this->validateMethodContext($context, ["role" => OMV_ROLE_ADMINISTRATOR]);
+        $this->validateMethodParams($params, "rpc.common.getlist");
+        $rows = json_decode_safe($this->runCli(["backups", "--output-dir", "/var/lib/openmediavault/aclbackup"]), true);
+        return $this->applyFilter($rows, $params["start"], $params["limit"], $params["sortfield"], $params["sortdir"]);
+    }
+
+    public function deleteBackup($params, $context)
+    {
+        $this->validateMethodContext($context, ["role" => OMV_ROLE_ADMINISTRATOR]);
+        if (!isset($params["file"]) || !is_string($params["file"]) ||
+            !preg_match('/^(ACL-|acl-)[^\\/]+$/D', $params["file"])) {
+            throw new \\OMV\\Exception("Invalid backup filename");
+        }
+        return json_decode_safe($this->runCli(["delete", "--output-dir", "/var/lib/openmediavault/aclbackup", "--", $params["file"]]), true);
     }
 
     private function runCli(array $args)
